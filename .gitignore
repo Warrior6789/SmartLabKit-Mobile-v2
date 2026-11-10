@@ -1,0 +1,64 @@
+# ---- OS / editor ----
+.DS_Store
+Thumbs.db
+*.swp
+*.log
+.idea/
+*.iml
+*.ipr
+*.iws
+.vscode/
+.history
+
+# ---- Flutter / Dart ----
+.dart_tool/
+.flutter-plugins
+.flutter-plugins-dependencies
+.packages
+.pub-cache/
+.pub/
+/build/
+/coverage/
+**/doc/api/
+.widget_preview/
+migrate_working_dir/
+app.*.symbols
+app.*.map.json
+
+# ---- Android ----
+/android/.gradle/
+/android/app/debug
+/android/app/profile
+/android/app/release
+/android/local.properties
+/android/key.properties
+**/*.jks
+**/*.keystore
+**/GeneratedPluginRegistrant.java
+
+# ---- iOS ----
+/ios/Pods/
+/ios/.symlinks/
+/ios/Flutter/.last_build_id
+/ios/Flutter/Flutter.framework
+/ios/Flutter/Flutter.podspec
+/ios/Flutter/Generated.xcconfig
+/ios/Flutter/ephemeral/
+/ios/Flutter/flutter_export_environment.sh
+/ios/Runner/GeneratedPluginRegistrant.*
+**/xcuserdata/
+*.mobileprovision
+*.p12
+*.cer
+
+# ---- Build outputs ----
+*.apk
+*.aab
+*.ipa
+
+# ---- Secrets / local data ----
+.env
+.env.*
+test-data/
+web/
+tool/
