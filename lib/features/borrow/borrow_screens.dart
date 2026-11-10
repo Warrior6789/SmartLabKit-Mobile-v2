@@ -1,0 +1,371 @@
+import 'package:flutter/cupertino.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
+
+import '../../core/api/api_client.dart';
+import '../../core/auth/current_user.dart';
+import '../../core/auth/session.dart';
+import '../../core/models.dart';
+import '../../core/theme.dart';
+import '../../core/widgets/common.dart';
+import '../notifications/notifications_screen.dart';
+
+typedef BorrowQuery = ({String? status, bool overdue});
+
+/// First page of the student's requests; [PagedList] loads the rest on scroll.
+final myBorrowsProvider = FutureProvider.autoDispose.family<Paged<BorrowRequest>, BorrowQuery>((ref, q) {
+  return loadMyBorrows(ref.watch(apiProvider), q, 1);
+});
+
+Future<Paged<BorrowRequest>> loadMyBorrows(ApiClient api, BorrowQuery q, int page) {
+  return api.getPaged(
+    '/api/borrow-requests/my',
+    BorrowRequest.new,
+    query: {'status': q.status, 'overdue': q.overdue ? true : null},
+    page: page,
+    size: kPageSize,
+  );
+}
+
+final borrowDetailProvider = FutureProvider.autoDispose.family<BorrowRequest, String>((ref, id) async {
+  return BorrowRequest(await ref.watch(apiProvider).get('/api/borrow-requests/$id') as Json);
+});
+
+/// The three views of the student's requests. Active and History are split on the client from one list.
+enum _BorrowView { active, overdue, history }
+
+const _finished = {'Returned', 'Cancelled', 'Rejected'};
+
+Color _statusColor(BorrowRequest r) => StatusBadge.colorOf(r.displayStatus);
+
+IconData _statusIcon(BorrowRequest r) => switch (r.displayStatus) {
+  'Pending' || 'Approved' => CupertinoIcons.hourglass,
+  'Ready' => CupertinoIcons.hand_raised_fill,
+  'Borrowing' => CupertinoIcons.cube_box_fill,
+  'Overdue' => CupertinoIcons.exclamationmark_triangle_fill,
+  'Returned' => CupertinoIcons.checkmark_alt,
+  _ => CupertinoIcons.xmark,
+};
+
+class MyBorrowsScreen extends ConsumerStatefulWidget {
+  const MyBorrowsScreen({super.key});
+
+  @override
+  ConsumerState<MyBorrowsScreen> createState() => _MyBorrowsScreenState();
+}
+
+class _MyBorrowsScreenState extends ConsumerState<MyBorrowsScreen> {
+  _BorrowView _view = _BorrowView.active;
+
+  BorrowQuery get _query =>
+      _view == _BorrowView.overdue ? (status: null, overdue: true) : (status: null, overdue: false);
+
+  Widget _viewSwitch() => CupertinoSlidingSegmentedControl<_BorrowView>(
+        groupValue: _view,
+        onValueChanged: (v) {
+          if (v != null) setState(() => _view = v);
+        },
+        children: const {
+          _BorrowView.active: Padding(padding: EdgeInsets.symmetric(vertical: 6), child: Text('Đang xử lý')),
+          _BorrowView.overdue: Padding(padding: EdgeInsets.symmetric(vertical: 6), child: Text('Quá hạn')),
+          _BorrowView.history: Padding(padding: EdgeInsets.symmetric(vertical: 6), child: Text('Lịch sử')),
+        },
+      );
+
+  @override
+  Widget build(BuildContext context) {
+    final query = _query;
+    final value = ref.watch(myBorrowsProvider(query));
+
+    return Scaffold(
+      body: SafeArea(
+        bottom: false,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 10, 4, 6),
+              child: Row(
+                children: [
+                  Expanded(child: _viewSwitch()),
+                  IconButton(
+                    tooltip: 'Báo cáo sự cố của tôi',
+                    onPressed: () => context.push('/issues/mine'),
+                    icon: const Icon(CupertinoIcons.doc_text),
+                  ),
+                  const NotificationBell(),
+                ],
+              ),
+            ),
+            Expanded(
+              child: AsyncBody<Paged<BorrowRequest>>(
+                value: value,
+                onRefresh: () async => ref.invalidate(myBorrowsProvider(query)),
+                builder: (page) {
+                  final api = ref.read(apiProvider);
+                  return PagedList<BorrowRequest>(
+                    firstPage: page,
+                    loadPage: (p) => loadMyBorrows(api, query, p),
+                    padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
+                    // Active / History are split on the client, so later pages may still add rows.
+                    build: (all) => _rows(all),
+                  );
+                },
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  List<Widget> _rows(List<BorrowRequest> all) {
+    final items = switch (_view) {
+      _BorrowView.active => all.where((r) => !_finished.contains(r.status)).toList(),
+      _BorrowView.overdue => all,
+      _BorrowView.history => all.where((r) => _finished.contains(r.status)).toList(),
+    };
+    if (items.isEmpty) {
+      return [
+        const SizedBox(height: 60),
+        EmptyView(
+          switch (_view) {
+            _BorrowView.active => 'Chưa mượn gì.\nĐơn mượn được tạo khi đề tài được duyệt.',
+            _BorrowView.overdue => 'Không có đơn quá hạn. Tốt lắm!',
+            _BorrowView.history => 'Đơn đã trả và đã hủy sẽ hiện ở đây.',
+          },
+          icon: _view == _BorrowView.overdue ? CupertinoIcons.checkmark_seal : CupertinoIcons.cube_box,
+        ),
+      ];
+    }
+    return [GroupedSection(dividerIndent: 58, children: [for (final r in items) BorrowCard(r)])];
+  }
+}
+
+/// One borrow request as a grouped-list row (status icon, title, code · items · due, badge).
+/// Also used inside a plain white box by the Lab Staff queue.
+class BorrowCard extends StatelessWidget {
+  const BorrowCard(this.r, {super.key, this.showRequester = false, this.onTap});
+
+  final BorrowRequest r;
+  final bool showRequester;
+
+  /// Defaults to the student's borrow detail page.
+  final VoidCallback? onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    // Rounded so it also looks right standing alone (staff queue); inside a GroupedSection the
+    // section is white too, so the corners do not show.
+    return Material(
+      color: Colors.white,
+      borderRadius: BorderRadius.circular(AppRadius.md),
+      clipBehavior: Clip.antiAlias,
+      child: GroupedRow(
+        leading: SettingsIcon(_statusIcon(r), _statusColor(r)),
+        title: showRequester ? r.requesterName : (r.projectTitle ?? '#${r.requestCode}'),
+        subtitle:
+            '#${r.requestCode} · ${r.itemCount} món · Hạn ${formatDate(r.dueDate)}',
+        trailing: StatusBadge(r.displayStatus),
+        onTap: onTap ?? () => context.push('/borrow/${r.id}'),
+      ),
+    );
+  }
+}
+
+/// Builds extra action buttons for a borrow request (used by Lab Staff screens).
+typedef BorrowActionsBuilder = List<Widget> Function(BuildContext context, WidgetRef ref, BorrowRequest r);
+
+class BorrowDetailScreen extends ConsumerWidget {
+  const BorrowDetailScreen({super.key, required this.id, this.staffActions});
+
+  final String id;
+  final BorrowActionsBuilder? staffActions;
+
+  Future<void> _cancel(BuildContext context, WidgetRef ref) async {
+    final reason = await askText(
+      context,
+      title: 'Hủy đơn này?',
+      label: 'Lý do (không bắt buộc)',
+      required: false,
+      confirm: 'Hủy đơn',
+    );
+    if (reason == null || !context.mounted) return;
+    final ok = await runAction(context, () async {
+      await ref
+          .read(apiProvider)
+          .post('/api/borrow-requests/$id/cancel', body: {'reason': reason.isEmpty ? null : reason});
+    }, success: 'Đã huỷ đơn mượn');
+    if (ok) {
+      ref.invalidate(borrowDetailProvider(id));
+      ref.invalidate(myBorrowsProvider);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final value = ref.watch(borrowDetailProvider(id));
+    final user = ref.watch(sessionProvider).user!;
+    final isStudent = user.area == AppArea.student;
+    final loaded = value.value;
+
+    return Scaffold(
+      appBar: AppBar(
+        title: Text(loaded == null ? 'Đơn mượn' : '#${loaded.requestCode}'),
+        actions: [
+          if (loaded != null && isStudent && loaded.canCancel)
+            MoreMenu([MenuAction('Hủy đơn', CupertinoIcons.xmark, () => _cancel(context, ref), danger: true)]),
+        ],
+      ),
+      body: AsyncBody<BorrowRequest>(
+        value: value,
+        onRefresh: () async => ref.invalidate(borrowDetailProvider(id)),
+        builder: (r) {
+          final purpose = (r.purpose ?? '').trim();
+          final overdue = r.displayStatus == 'Overdue';
+          final handedOver = r.items
+              .map((i) => i.issuedAt)
+              .nonNulls
+              .fold<DateTime?>(null, (first, d) => first == null || d.isBefore(first) ? d : first);
+          return ListView(
+            padding: const EdgeInsets.fromLTRB(16, 4, 16, 32),
+            children: [
+              Row(
+                children: [
+                  SettingsIcon(_statusIcon(r), _statusColor(r), size: 40),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          isStudent ? (r.projectTitle ?? 'Đơn mượn') : r.requesterName,
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
+                          style: AppText.title(),
+                        ),
+                        Text('#${r.requestCode}', style: AppText.footnote()),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  StatusBadge(r.displayStatus),
+                ],
+              ),
+              const SectionCaption('Chi tiết'),
+              GroupedSection(
+                children: [
+                  if (!isStudent) ValueRow('Sinh viên', [r.studentCode, r.classCode].whereType<String>().join(' · ')),
+                  // The lab is chosen again when the request is approved.
+                  ValueRow('Lab nhận đồ', r.status == 'Pending' ? 'Xác định khi được duyệt' : r.roomName),
+                  ValueRow('Ngày gửi đơn', formatDate(r.requestDate)),
+                  if (handedOver != null) ValueRow('Ngày nhận đồ', formatDateTime(handedOver)),
+                  ValueRow('Hạn trả', formatDate(r.dueDate), color: overdue ? AppColors.danger : null),
+                  if (r.returnedAt != null) ValueRow('Ngày trả', formatDateTime(r.returnedAt)),
+                  if (r.rejectReason != null) ValueRow('Lý do', r.rejectReason!),
+                ],
+              ),
+              SectionCaption('Danh sách món', trailing: Text('${r.items.length}', style: AppText.footnote())),
+              GroupedSection(
+                children: [
+                  for (final item in r.items)
+                    _ItemRow(
+                      item,
+                      onReport: isStudent && r.isActiveLoan && item.status == 'Issued' && item.componentItemId != null
+                          ? () => context.push('/issues/new', extra: item)
+                          : null,
+                    ),
+                ],
+              ),
+              if (isStudent && r.isActiveLoan)
+                const SectionFooter('Bấm ⚠ cạnh món đồ để báo hư hỏng hoặc mất.'),
+              if (purpose.isNotEmpty) ...[
+                const SectionCaption('Mục đích'),
+                Container(
+                  width: double.infinity,
+                  padding: const EdgeInsets.all(16),
+                  decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(AppRadius.md)),
+                  child: Text(purpose, style: AppText.body()),
+                ),
+              ],
+              if (r.approvals.isNotEmpty || r.extensions.isNotEmpty) ...[
+                const SectionCaption('Lịch sử'),
+                GroupedSection(
+                  children: [
+                    for (final a in r.approvals)
+                      GroupedRow(
+                        title: a.approverName,
+                        subtitle: [if (a.decidedAt != null) formatDateTime(a.decidedAt), ?a.comment].join(' · '),
+                        trailing: StatusBadge(a.status),
+                      ),
+                    for (final e in r.extensions)
+                      GroupedRow(
+                        title: 'Gia hạn đến ${formatDate(e.newDueDate)}',
+                        subtitle: [e.reason, ?e.reviewComment].join(' · '),
+                        trailing: StatusBadge(e.status),
+                      ),
+                  ],
+                ),
+              ],
+              if (r.photos.isNotEmpty) ...[
+                SectionCaption('Ảnh bàn giao', trailing: Text('${r.photos.length}', style: AppText.footnote())),
+                SizedBox(
+                  height: 96,
+                  child: ListView(
+                    scrollDirection: Axis.horizontal,
+                    children: [
+                      for (final p in r.photos)
+                        Padding(
+                          padding: const EdgeInsets.only(right: 8),
+                          child: ClipRRect(
+                            borderRadius: BorderRadius.circular(AppRadius.md),
+                            child: Image.network(p.photoUrl, width: 128, height: 96, fit: BoxFit.cover),
+                          ),
+                        ),
+                    ],
+                  ),
+                ),
+              ],
+              if (staffActions != null) ...[const SizedBox(height: 20), ...staffActions!(context, ref, r)],
+            ],
+          );
+        },
+      ),
+    );
+  }
+}
+
+class _ItemRow extends StatelessWidget {
+  const _ItemRow(this.item, {this.onReport});
+
+  final BorrowItem item;
+  final VoidCallback? onReport;
+
+  @override
+  Widget build(BuildContext context) {
+    final details = <String>[
+      if (item.isConsumable) '${item.quantity} ${item.unit}' else item.itemCode ?? item.componentCode,
+      if (item.waitingTransfer) item.dispatchedAt != null ? 'đang trên đường' : 'đang chờ chuyển',
+      if (item.returnCondition != null) 'đã trả: ${viLabel(item.returnCondition!)}',
+    ];
+    return GroupedRow(
+      title: item.componentName,
+      subtitle: details.join(' · '),
+      trailing: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          // Pending here means not handed over yet: the request itself is already approved.
+          StatusBadge(item.status == 'Pending' ? 'Chờ giao' : item.status),
+          if (onReport != null)
+            CupertinoButton(
+              padding: const EdgeInsets.only(left: 8),
+              minimumSize: const Size(32, 32),
+              onPressed: onReport,
+              child: const Icon(CupertinoIcons.exclamationmark_triangle, color: AppColors.danger, size: 20),
+            ),
+        ],
+      ),
+    );
+  }
+}
