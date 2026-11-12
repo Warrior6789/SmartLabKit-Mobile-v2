@@ -1,0 +1,354 @@
+import 'package:dio/dio.dart';
+import 'package:flutter/cupertino.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:image_picker/image_picker.dart';
+
+import '../../core/auth/session.dart';
+import '../../core/models.dart';
+import '../../core/theme.dart';
+import '../../core/widgets/common.dart';
+
+/// Cabinets of one lab room (`GET /api/cabinets?roomId=`).
+final roomCabinetsProvider = FutureProvider.autoDispose.family<List<Json>, String>((ref, roomId) async {
+  final page = await ref.watch(apiProvider).getPaged('/api/cabinets', (j) => j, query: {'roomId': roomId}, size: 100);
+  return page.items;
+});
+
+/// Available units of a component inside one lab room.
+final availableUnitsProvider = FutureProvider.autoDispose.family<List<Json>, ({String componentId, String roomId})>((
+  ref,
+  q,
+) async {
+  final api = ref.watch(apiProvider);
+  final cabinets = await ref.watch(roomCabinetsProvider(q.roomId).future);
+  final cabinetIds = cabinets.map((c) => c['cabinetId']).toSet();
+  final page = await api.getPaged(
+    '/api/component-items',
+    (j) => j,
+    query: {'componentId': q.componentId, 'status': 'Available'},
+    size: 100,
+  );
+  return page.items.where((i) => cabinetIds.contains(i['cabinetId'])).toList();
+});
+
+/// Active cabinets of [roomId] that hold, or once held, [componentIds]: the ones matching the most components
+/// first, then the fullest. A stock row at 0 is a cabinet that was emptied, so [holdsNow] is false for it.
+Future<List<({Json cabinet, bool holdsNow})>> suggestConsumableCabinets(
+  WidgetRef ref,
+  String roomId,
+  Iterable<String> componentIds,
+) async {
+  final api = ref.read(apiProvider);
+  final cabinets = await api.getPaged(
+    '/api/cabinets',
+    (j) => j,
+    query: {'roomId': roomId, 'status': 'Active'},
+    size: 100,
+  );
+  final stocks = await Future.wait([
+    for (final id in componentIds)
+      api.getPaged(
+        '/api/consumable-stocks',
+        (j) => j,
+        query: {'componentId': id, 'roomId': roomId, 'includeEmpty': true},
+        size: 100,
+      ),
+  ]);
+
+  final matches = <String, int>{};
+  final totals = <String, int>{};
+  for (final page in stocks) {
+    for (final stock in page.items) {
+      final id = stock['cabinetId'] as String;
+      final quantity = stock['quantity'] as int;
+      totals[id] = (totals[id] ?? 0) + quantity;
+      if (quantity > 0) matches[id] = (matches[id] ?? 0) + 1;
+    }
+  }
+
+  int score(Json c, Map<String, int> values) => values[c['cabinetId']] ?? 0;
+  final found = cabinets.items.where((c) => totals.containsKey(c['cabinetId'])).toList()
+    ..sort((a, b) {
+      final byMatches = score(b, matches).compareTo(score(a, matches));
+      return byMatches != 0 ? byMatches : score(b, totals).compareTo(score(a, totals));
+    });
+  return [for (final c in found) (cabinet: c, holdsNow: score(c, matches) > 0)];
+}
+
+/// Picks a cabinet of [roomId]. Cabinets in [hints] (cabinet id to note) are listed first, in that order.
+Future<Json?> pickCabinet(
+  BuildContext context,
+  String roomId, {
+  String title = 'Chọn tủ',
+  Map<String, String> hints = const {},
+}) async {
+  final List<Json> cabinets;
+  try {
+    cabinets = await ProviderScope.containerOf(context, listen: false).read(roomCabinetsProvider(roomId).future);
+  } on Object catch (e) {
+    if (context.mounted) showMessage(context, e.toString(), error: true);
+    return null;
+  }
+  if (!context.mounted) return null;
+  if (cabinets.isEmpty) {
+    showMessage(context, 'Lab này chưa có tủ nào', error: true);
+    return null;
+  }
+  final ordered = [
+    for (final id in hints.keys) ...cabinets.where((c) => c['cabinetId'] == id),
+    ...cabinets.where((c) => !hints.containsKey(c['cabinetId'])),
+  ];
+  return pickOption<Json>(
+    context,
+    title: title,
+    options: [
+      for (final c in ordered)
+        SheetOption(
+          '${c['cabinetCode']} – ${c['cabinetName']}${hints.containsKey(c['cabinetId']) ? '\n${hints[c['cabinetId']]}' : ''}',
+          c,
+        ),
+    ],
+  );
+}
+
+/// Lets staff choose exactly [count] available units of a component in [roomId].
+Future<List<Json>?> pickUnits(
+  BuildContext context, {
+  required String componentId,
+  required String componentName,
+  required String roomId,
+  required int count,
+}) {
+  return showModalBottomSheet<List<Json>>(
+    context: context,
+    isScrollControlled: true,
+    backgroundColor: AppColors.background,
+    shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(12))),
+    builder: (context) =>
+        _UnitPicker(componentId: componentId, componentName: componentName, roomId: roomId, count: count),
+  );
+}
+
+class _UnitPicker extends ConsumerStatefulWidget {
+  const _UnitPicker({
+    required this.componentId,
+    required this.componentName,
+    required this.roomId,
+    required this.count,
+  });
+
+  final String componentId;
+  final String componentName;
+  final String roomId;
+  final int count;
+
+  @override
+  ConsumerState<_UnitPicker> createState() => _UnitPickerState();
+}
+
+class _UnitPickerState extends ConsumerState<_UnitPicker> {
+  final _selected = <String, Json>{};
+  String _filter = '';
+
+  @override
+  Widget build(BuildContext context) {
+    final value = ref.watch(availableUnitsProvider((componentId: widget.componentId, roomId: widget.roomId)));
+    final done = _selected.length == widget.count;
+    return DraggableScrollableSheet(
+      expand: false,
+      initialChildSize: 0.85,
+      builder: (context, controller) => Column(
+        children: [
+          // iOS sheet header: Cancel · title · Done.
+          Padding(
+            padding: const EdgeInsets.fromLTRB(4, 6, 4, 0),
+            child: Row(
+              children: [
+                CupertinoButton(
+                  onPressed: () => Navigator.pop(context),
+                  child: Text('Hủy', style: AppText.body(color: AppColors.primary)),
+                ),
+                Expanded(
+                  child: Column(
+                    children: [
+                      Text(
+                        widget.componentName,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        textAlign: TextAlign.center,
+                        style: AppText.headline(),
+                      ),
+                      Text('Đã chọn ${_selected.length}/${widget.count}', style: AppText.footnote()),
+                    ],
+                  ),
+                ),
+                CupertinoButton(
+                  onPressed: done ? () => Navigator.pop(context, _selected.values.toList()) : null,
+                  child: Text(
+                    'Xong',
+                    style: AppText.headline(color: done ? AppColors.primary : AppColors.textMuted),
+                  ),
+                ),
+              ],
+            ),
+          ),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 4, 16, 8),
+            child: CupertinoSearchTextField(
+              placeholder: 'Mã thiết bị hoặc serial',
+              style: AppText.body(),
+              onChanged: (v) => setState(() => _filter = v.trim().toLowerCase()),
+            ),
+          ),
+          Expanded(
+            child: value.when(
+              // Keep showing the current data while a realtime change reloads it in the background.
+              skipLoadingOnReload: true,
+              loading: () => const Center(child: CupertinoActivityIndicator(radius: 13)),
+              error: (e, _) => ErrorView(e),
+              data: (units) {
+                final shown = units.where((u) {
+                  if (_filter.isEmpty) return true;
+                  final code = (u['itemCode'] as String).toLowerCase();
+                  final serial = ((u['serialNumber'] as String?) ?? '').toLowerCase();
+                  return code.contains(_filter) || serial.contains(_filter);
+                }).toList();
+                if (shown.isEmpty) return const EmptyView('Không có thiết bị sẵn có trong lab này');
+                return ListView(
+                  controller: controller,
+                  padding: const EdgeInsets.fromLTRB(16, 4, 16, 24),
+                  children: [
+                    GroupedSection(
+                      dividerIndent: 52,
+                      children: [
+                        for (final u in shown)
+                          () {
+                            final id = u['itemId'] as String;
+                            final checked = _selected.containsKey(id);
+                            return GroupedRow(
+                              leading: Icon(
+                                checked ? CupertinoIcons.checkmark_circle_fill : CupertinoIcons.circle,
+                                color: checked ? AppColors.primary : const Color(0xFFC7C7CC),
+                                size: 24,
+                              ),
+                              title: u['itemCode'] as String,
+                              subtitle: [
+                                if (u['serialNumber'] != null) 'Serial ${u['serialNumber']}',
+                                'Tủ ${u['cabinetCode']}',
+                                if (u['hardwareVersion'] != null) 'v${u['hardwareVersion']}',
+                              ].join(' · '),
+                              chevron: false,
+                              onTap: () => setState(() {
+                                if (checked) {
+                                  _selected.remove(id);
+                                } else if (_selected.length < widget.count) {
+                                  _selected[id] = u;
+                                }
+                              }),
+                            );
+                          }(),
+                      ],
+                    ),
+                  ],
+                );
+              },
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// Takes a handover photo (student card for Issue, items for Return) and uploads it to the request.
+/// Returns the created `HandoverPhotoResponse`, with the AI student-card check for Issue photos.
+Future<HandoverPhoto?> takeHandoverPhoto(
+  BuildContext context,
+  WidgetRef ref, {
+  required String requestId,
+  required String photoType,
+}) async {
+  final file = await _pickPhoto(context);
+  if (file == null || !context.mounted) return null;
+  HandoverPhoto? photo;
+  await runAction(context, () async {
+    final form = FormData.fromMap({
+      'file': MultipartFile.fromBytes(await file.readAsBytes(), filename: file.name),
+      'photoType': photoType,
+    });
+    photo = HandoverPhoto(
+      await ref.read(apiProvider).post('/api/borrow-requests/$requestId/photos', body: form) as Json,
+    );
+  });
+  return photo;
+}
+
+/// Camera or library, sized for an upload.
+Future<XFile?> _pickPhoto(BuildContext context) async {
+  final source = await pickOption<ImageSource>(
+    context,
+    options: const [
+      SheetOption('Chụp ảnh', ImageSource.camera),
+      SheetOption('Chọn từ thư viện', ImageSource.gallery),
+    ],
+  );
+  if (source == null) return null;
+  return ImagePicker().pickImage(source: source, maxWidth: 1600, imageQuality: 85);
+}
+
+/// Student code read from a card photo by the AI, or null with a message saying to type it.
+Future<String?> scanStudentCard(BuildContext context, WidgetRef ref) async {
+  final file = await _pickPhoto(context);
+  if (file == null || !context.mounted) return null;
+  Json? reading;
+  await runAction(context, () async {
+    final form = FormData.fromMap({
+      'file': MultipartFile.fromBytes(await file.readAsBytes(), filename: file.name),
+    });
+    reading = await ref.read(apiProvider).post('/api/borrow-requests/read-student-card', body: form) as Json;
+  });
+  final result = reading;
+  if (result == null || !context.mounted) return null;
+  final code = result['studentCode'] as String?;
+  if (code != null) return code;
+  showMessage(
+    context,
+    result['aiAvailable'] == true ? 'Không đọc được MSSV trên ảnh, hãy nhập tay' : 'AI đang lỗi, hãy nhập MSSV',
+    error: true,
+  );
+  return null;
+}
+
+class PhotoResultCard extends StatelessWidget {
+  const PhotoResultCard(this.photo, {super.key, this.onRetake});
+
+  final HandoverPhoto photo;
+  final VoidCallback? onRetake;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(AppRadius.md)),
+      clipBehavior: Clip.antiAlias,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Image.network(photo.photoUrl, height: 180, fit: BoxFit.cover),
+          GroupedRow(
+            title: photo.photoType == 'Issue' ? 'Ảnh giao đồ' : 'Ảnh nhận trả',
+            subtitle: photo.aiDetail,
+            trailing: photo.aiResult == null ? null : StatusBadge(photo.aiResult!),
+          ),
+          if (onRetake != null) ...[
+            const Divider(indent: 16, height: 0.5),
+            CupertinoButton(
+              onPressed: onRetake,
+              child: Text('Chụp lại', style: AppText.body(color: AppColors.primary)),
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+}
