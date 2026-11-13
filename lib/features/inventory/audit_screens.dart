@@ -1,0 +1,438 @@
+import 'package:flutter/cupertino.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
+
+import '../../core/api/api_client.dart';
+import '../../core/auth/session.dart';
+import '../../core/models.dart';
+import '../../core/theme.dart';
+import '../../core/widgets/common.dart';
+import '../notifications/notifications_screen.dart';
+import 'inventory_widgets.dart';
+
+const _statusFilters = {'All': null, 'In progress': 'InProgress', 'Completed': 'Completed'};
+
+/// Same limit as the server (AdjustConsumableStockRequestValidator.MaxQuantity).
+const _maxCount = 1000000;
+
+String _statusLabel(String status) => status == 'InProgress' ? 'In progress' : status;
+
+/// Cabinet audits, first page; [PagedList] loads the rest on scroll.
+final auditsProvider = FutureProvider.autoDispose.family<Paged<Json>, String?>((ref, status) {
+  return _loadAudits(ref.watch(apiProvider), status, 1);
+});
+
+Future<Paged<Json>> _loadAudits(ApiClient api, String? status, int page) =>
+    api.getPaged('/api/inventory-audits', (j) => j, query: {'status': status}, page: page, size: kPageSize);
+
+final openAuditCountProvider = FutureProvider.autoDispose<int>((ref) async {
+  final page = await ref
+      .watch(apiProvider)
+      .getPaged('/api/inventory-audits', (j) => j, query: {'status': 'InProgress'}, size: 1);
+  return page.totalCount;
+});
+
+final auditDetailProvider = FutureProvider.autoDispose.family<Json, String>((ref, id) async {
+  return await ref.watch(apiProvider).get('/api/inventory-audits/$id') as Json;
+});
+
+/// Audits tab: every cabinet audit, newest first. Start one from here.
+class AuditsScreen extends ConsumerStatefulWidget {
+  const AuditsScreen({super.key});
+
+  @override
+  ConsumerState<AuditsScreen> createState() => _AuditsScreenState();
+}
+
+class _AuditsScreenState extends ConsumerState<AuditsScreen> {
+  String _filter = 'All';
+
+  void _refresh() {
+    ref.invalidate(auditsProvider);
+    ref.invalidate(openAuditCountProvider);
+  }
+
+  Future<void> _start() async {
+    final cabinet = await pickRoomCabinet(context, ref, title: 'Tủ cần kiểm');
+    if (cabinet == null || !mounted) return;
+    String? id;
+    await runAction(context, () async {
+      final audit = await ref.read(apiProvider).post('/api/inventory-audits', body: {'cabinetId': cabinet['cabinetId']});
+      id = (audit as Json)['auditId'] as String;
+    });
+    if (id == null || !mounted) return;
+    _refresh();
+    await context.push('/inventory/audits/$id');
+    _refresh();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final status = _statusFilters[_filter];
+    return Scaffold(
+      body: SafeArea(
+        bottom: false,
+        child: Column(
+          children: [
+            Padding(
+              padding: const EdgeInsets.only(top: 4, right: 4),
+              child: Row(children: [
+                Expanded(
+                  child: FilterBar(
+                    labels: _statusFilters.keys.toList(),
+                    selected: _filter,
+                    onSelected: (f) => setState(() => _filter = f),
+                  ),
+                ),
+                IconButton(tooltip: 'Bắt đầu kiểm kê', onPressed: _start, icon: const Icon(CupertinoIcons.plus)),
+                const NotificationBell(),
+              ]),
+            ),
+            Expanded(
+              child: AsyncBody<Paged<Json>>(
+                value: ref.watch(auditsProvider(status)),
+                onRefresh: () async => _refresh(),
+                builder: (page) => page.items.isEmpty
+                    ? ListView(children: const [
+                        SizedBox(height: 60),
+                        EmptyView('Chưa có phiên kiểm kê.\nBấm + để kiểm một tủ.', icon: CupertinoIcons.checkmark_rectangle),
+                      ])
+                    : PagedList<Json>(
+                        firstPage: page,
+                        loadPage: (p) => _loadAudits(ref.read(apiProvider), status, p),
+                        build: (items) => [
+                          GroupedSection(
+                            dividerIndent: 58,
+                            children: [
+                              for (final a in items)
+                                GroupedRow(
+                                  leading: SettingsIcon(
+                                    CupertinoIcons.checkmark_rectangle_fill,
+                                    a['status'] == 'InProgress' ? AppColors.warning : AppColors.success,
+                                  ),
+                                  title: '${a['cabinetCode']} · ${a['roomCode']}',
+                                  subtitle: [
+                                    formatDate(parseDate(a['auditDate'])),
+                                    a['auditorName'] as String,
+                                    if ((a['differenceCount'] as int) > 0) '${a['differenceCount']} chênh lệch',
+                                  ].join(' · '),
+                                  trailing: StatusBadge(_statusLabel(a['status'] as String)),
+                                  onTap: () async {
+                                    await context.push('/inventory/audits/${a['auditId']}');
+                                    _refresh();
+                                  },
+                                ),
+                            ],
+                          ),
+                        ],
+                      ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// One audit: the count sheet while it is in progress, the recorded differences once completed.
+class AuditDetailScreen extends ConsumerWidget {
+  const AuditDetailScreen({super.key, required this.id});
+
+  final String id;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final value = ref.watch(auditDetailProvider(id));
+    final audit = value.value;
+    return Scaffold(
+      appBar: AppBar(title: Text(audit == null ? 'Kiểm kê' : '${audit['cabinetCode']} · ${audit['roomCode']}')),
+      body: AsyncBody<Json>(
+        value: value,
+        onRefresh: () async => ref.invalidate(auditDetailProvider(id)),
+        builder: (a) => a['status'] == 'InProgress' ? _CountSheet(key: ValueKey(id), audit: a) : _AuditResult(a),
+      ),
+    );
+  }
+}
+
+/// Count every consumable and tick off the units that are not in the cabinet.
+class _CountSheet extends ConsumerStatefulWidget {
+  const _CountSheet({super.key, required this.audit});
+
+  final Json audit;
+
+  @override
+  ConsumerState<_CountSheet> createState() => _CountSheetState();
+}
+
+class _CountSheetState extends ConsumerState<_CountSheet> {
+  final _counts = <String, TextEditingController>{};
+
+  /// Lines the auditor typed in. The others keep following the system number when stock changes during the audit.
+  final _edited = <String>{};
+  final _missing = <String>{};
+  late final _note = TextEditingController(text: widget.audit['note'] as String?);
+  bool _busy = false;
+  ApiException? _error;
+
+  String get _id => widget.audit['auditId'] as String;
+  List<Json> get _consumables => parseList(widget.audit['consumables'], (j) => j);
+  List<Json> get _units => parseList(widget.audit['items'], (j) => j);
+
+  TextEditingController _counter(Json line) => _counts.putIfAbsent(
+        line['componentId'] as String,
+        () => TextEditingController(text: '${line['systemQuantity']}'),
+      );
+
+  /// Typed lines whose count differs from the system. Lines nobody counted are left out, so a stock
+  /// change made by someone else during the audit is not overwritten.
+  List<({Json line, int counted})> get _changed => [
+        for (final line in _consumables)
+          if (_edited.contains(line['componentId']))
+            if (int.tryParse(_counter(line).text) case final counted? when counted != line['systemQuantity'])
+              (line: line, counted: counted),
+      ];
+
+  bool get _dirty => _missing.isNotEmpty || _changed.isNotEmpty;
+
+  @override
+  void didUpdateWidget(covariant _CountSheet old) {
+    super.didUpdateWidget(old);
+    for (final line in _consumables) {
+      final id = line['componentId'] as String;
+      if (!_edited.contains(id)) _counts[id]?.text = '${line['systemQuantity']}';
+    }
+  }
+
+  @override
+  void dispose() {
+    for (final c in _counts.values) {
+      c.dispose();
+    }
+    _note.dispose();
+    super.dispose();
+  }
+
+  void _invalidate() {
+    ref.invalidate(auditsProvider);
+    ref.invalidate(openAuditCountProvider);
+    ref.invalidate(auditDetailProvider(_id));
+  }
+
+  Future<void> _complete() async {
+    final badCount = _consumables.any((l) {
+      final n = int.tryParse(_counter(l).text);
+      return n == null || n > _maxCount;
+    });
+    if (badCount) return setState(() => _error = ApiException('Nhập số đếm thực tế cho mọi vật tư'));
+
+    final changed = _changed;
+    final summary = changed.isEmpty && _missing.isEmpty
+        ? 'Không có chênh lệch nào so với hệ thống.'
+        : '${changed.length} vật tư sẽ được chỉnh tồn kho và ${_missing.length} thiết bị sẽ bị đánh dấu mất.';
+    if (!await confirmAction(context, 'Hoàn tất kiểm kê? $summary Không thể hoàn tác.', confirm: 'Hoàn tất')) return;
+
+    setState(() {
+      _busy = true;
+      _error = null;
+    });
+    try {
+      final result = await ref.read(apiProvider).post('/api/inventory-audits/$_id/complete', body: {
+        'consumables': [
+          for (final c in changed) {'componentId': c.line['componentId'], 'countedQuantity': c.counted},
+        ],
+        'missingItemIds': _missing.toList(),
+        'note': _note.text.trim(),
+      });
+      if (!mounted) return;
+      final shortages = parseList((result as Json)['reservationShortages'], (j) => j);
+      if (shortages.isNotEmpty) await _showShortages(shortages);
+      if (!mounted) return;
+      showMessage(context, 'Đã hoàn tất kiểm kê');
+      _invalidate();
+    } on ApiException catch (e) {
+      if (mounted) setState(() => _error = e);
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  /// Stock fell below what approved borrow requests have reserved: someone must act on those requests.
+  Future<void> _showShortages(List<Json> shortages) => showCupertinoDialog<void>(
+        context: context,
+        builder: (dialog) => CupertinoAlertDialog(
+          title: const Text('Không đủ hàng cho đơn đã duyệt'),
+          content: Text(
+            [
+              for (final s in shortages)
+                '${s['componentName']} (${s['roomCode']}): còn ${s['inStock']}, đã giữ ${s['reserved']}. '
+                    'Đơn: ${(s['requestCodes'] as List).join(', ')}',
+            ].join('\n'),
+          ),
+          actions: [
+            CupertinoDialogAction(isDefaultAction: true, onPressed: () => Navigator.pop(dialog), child: const Text('OK')),
+          ],
+        ),
+      );
+
+  Future<void> _cancel() async {
+    if (!await confirmAction(context, 'Hủy phiên kiểm kê này? Số đã đếm sẽ không được lưu.', confirm: 'Hủy phiên')) return;
+    if (!mounted) return;
+    setState(() => _busy = true);
+    final ok = await runAction(context, () async {
+      await ref.read(apiProvider).delete('/api/inventory-audits/$_id');
+    }, success: 'Đã hủy phiên kiểm kê');
+    if (!mounted) return;
+    setState(() => _busy = false);
+    if (ok) {
+      ref.invalidate(auditsProvider);
+      ref.invalidate(openAuditCountProvider);
+      closePage(context);
+    }
+  }
+
+  Future<void> _leave() async {
+    final leave = await confirmAction(context, 'Rời trang? Số đã đếm chưa được lưu.', confirm: 'Rời trang');
+    if (leave && mounted) closePage(context);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final consumables = _consumables;
+    final units = _units;
+    final nothing = consumables.isEmpty && units.isEmpty;
+    return PopScope(
+      canPop: !_dirty,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop) _leave();
+      },
+      child: Column(
+        children: [
+          Expanded(
+            child: ListView(
+              padding: const EdgeInsets.fromLTRB(16, 4, 16, 24),
+              children: [
+                Text(
+                  '${widget.audit['cabinetName']} · bắt đầu ${formatDate(parseDate(widget.audit['auditDate']))} '
+                  'bởi ${widget.audit['auditorName']}',
+                  style: AppText.footnote(),
+                ),
+                if (nothing) const EmptyView('Tủ này không có gì để đếm.', icon: CupertinoIcons.tray),
+                if (consumables.isNotEmpty) ...[
+                  const SectionCaption('Vật tư tiêu hao'),
+                  GroupedSection(children: [for (final l in consumables) _countRow(l)]),
+                  const SectionFooter('Nhập số thực tế trong tủ. Số khác hệ thống sẽ được chỉnh tồn kho.'),
+                ],
+                if (units.isNotEmpty) ...[
+                  SectionCaption('Thiết bị (tìm thấy ${units.length - _missing.length}/${units.length})'),
+                  GroupedSection(children: [for (final u in units) _unitRow(u)]),
+                  const SectionFooter('Tắt thiết bị không có trong tủ. Thiết bị sẽ bị đánh dấu mất khi hoàn tất.'),
+                ],
+                LabeledField('Ghi chú', _note, hint: 'Không bắt buộc', maxLines: 2),
+                ErrorBanner(_error),
+              ],
+            ),
+          ),
+          BottomActions([
+            OutlinedButton(onPressed: _busy ? null : _cancel, child: const Text('Hủy kiểm kê')),
+            FilledButton(
+              onPressed: _busy ? null : _complete,
+              child: _busy ? const CupertinoActivityIndicator() : const Text('Hoàn tất'),
+            ),
+          ]),
+        ],
+      ),
+    );
+  }
+
+  Widget _countRow(Json line) {
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
+      child: Row(children: [
+        Expanded(
+          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Text(line['componentName'] as String, style: AppText.body()),
+            Text('${line['componentCode']} · hệ thống ${line['systemQuantity']}', style: AppText.footnote()),
+          ]),
+        ),
+        const SizedBox(width: 12),
+        SizedBox(
+          width: 88,
+          child: TextField(
+            controller: _counter(line),
+            keyboardType: TextInputType.number,
+            inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+            textAlign: TextAlign.right,
+            style: AppText.body(),
+            onChanged: (_) => setState(() => _edited.add(line['componentId'] as String)),
+          ),
+        ),
+      ]),
+    );
+  }
+
+  Widget _unitRow(Json unit) {
+    final id = unit['itemId'] as String;
+    final found = !_missing.contains(id);
+    return GroupedRow(
+      title: '${unit['componentName']}',
+      subtitle: [unit['itemCode'] as String, if (unit['serialNumber'] != null) 'Serial ${unit['serialNumber']}'].join(' · '),
+      chevron: false,
+      trailing: CupertinoSwitch(
+        value: found,
+        onChanged: (v) => setState(() => v ? _missing.remove(id) : _missing.add(id)),
+      ),
+    );
+  }
+}
+
+/// A completed audit and the stock changes it recorded.
+class _AuditResult extends StatelessWidget {
+  const _AuditResult(this.audit);
+
+  final Json audit;
+
+  @override
+  Widget build(BuildContext context) {
+    final differences = parseList(audit['differences'], (j) => j);
+    final note = audit['note'] as String?;
+    return ListView(
+      padding: const EdgeInsets.fromLTRB(16, 4, 16, 32),
+      children: [
+        GroupedSection(children: [
+          ValueRow('Tủ', audit['cabinetName'] as String),
+          ValueRow('Ngày', formatDate(parseDate(audit['auditDate']))),
+          ValueRow('Người kiểm', audit['auditorName'] as String),
+          ValueRow('Trạng thái', viLabel(_statusLabel(audit['status'] as String))),
+          if (note != null && note.isNotEmpty) ValueRow('Ghi chú', note),
+        ]),
+        SectionCaption('Chênh lệch (${differences.length})'),
+        GroupedSection(
+          children: [
+            if (differences.isEmpty)
+              Padding(
+                padding: const EdgeInsets.all(16),
+                child: Text('Mọi thứ khớp với hệ thống.', style: AppText.subhead()),
+              ),
+            for (final d in differences)
+              GroupedRow(
+                title: d['componentName'] as String,
+                subtitle: [
+                  d['componentCode'] as String,
+                  if (d['serialNumber'] != null) 'S/N ${d['serialNumber']}',
+                  if (d['reason'] != null) d['reason'] as String,
+                ].join(' · '),
+                trailing: Text(
+                  (d['quantityChange'] as int) > 0 ? '+${d['quantityChange']}' : '−${(d['quantityChange'] as int).abs()}',
+                  style: AppText.headline(color: (d['quantityChange'] as int) > 0 ? AppColors.success : AppColors.danger),
+                ),
+              ),
+          ],
+        ),
+      ],
+    );
+  }
+}
