@@ -45,22 +45,92 @@ final invitationsProvider = FutureProvider.autoDispose<List<TeamInvitation>>((re
 });
 
 /// Semesters by how they stand today, from their dates (`isActive` is left on for old and future ones too):
-/// [current] contains today, [started] has begun. Used to open the Project tab on the current semester.
-final semesterDatesProvider = FutureProvider.autoDispose<({Set<String> current, Set<String> started})>((ref) async {
+/// [current] contains today, [started] has begun, [newestFirst] lists every code by start date, latest first,
+/// [starts] gives each code's start date. Used to open the class lists on the current semester and order them.
+typedef SemesterDates = ({
+  Set<String> current,
+  Set<String> started,
+  List<String> newestFirst,
+  Map<String, DateTime> starts,
+});
+
+final semesterDatesProvider = FutureProvider.autoDispose<SemesterDates>((ref) async {
   final semesters = await ref.watch(apiProvider).getList('/api/semesters', (j) => j);
   final now = DateTime.now();
   final today = DateTime(now.year, now.month, now.day);
   final current = <String>{};
   final started = <String>{};
+  final starts = <String, DateTime>{};
   for (final s in semesters) {
+    final code = s['semesterCode'] as String;
     final start = DateTime.tryParse(s['startDate'] as String? ?? '');
     final end = DateTime.tryParse(s['endDate'] as String? ?? '');
+    if (start != null) starts[code] = start;
     if (start == null || start.isAfter(today)) continue;
-    started.add(s['semesterCode'] as String);
-    if (end != null && !end.isBefore(today)) current.add(s['semesterCode'] as String);
+    started.add(code);
+    if (end != null && !end.isBefore(today)) current.add(code);
   }
-  return (current: current, started: started);
+  final newestFirst = starts.keys.toList()..sort((a, b) => starts[b]!.compareTo(starts[a]!));
+  return (current: current, started: started, newestFirst: newestFirst, starts: starts);
 });
+
+const kAllSemestersPill = 'Tất cả';
+const kOlderSemestersPill = 'Cũ hơn';
+
+/// How a class list is split by semester: [pills] for the [FilterBar], the [shown] pill, and when [shown] is
+/// "All" or "Older", the semesters to list under their own heading ([grouped], newest first; null for one semester).
+typedef SemesterView = ({List<String> pills, String shown, List<String>? grouped});
+
+/// Only semesters that started within the past year (or have not started, or have no known start) get a pill,
+/// newest first; older ones share "Cũ hơn". Opens on [picked], else the newest recent semester running today,
+/// else the newest that has begun, else the newest.
+SemesterView semesterView(List<ClassInfo> classes, SemesterDates? dates, String? picked) {
+  final codes = classes.map((c) => c.semesterCode).toSet().toList();
+  if (dates != null) {
+    int rank(String s) {
+      final i = dates.newestFirst.indexOf(s);
+      return i < 0 ? dates.newestFirst.length : i;
+    }
+    codes.sort((a, b) => rank(a).compareTo(rank(b)));
+  }
+  final now = DateTime.now();
+  final yearAgo = DateTime(now.year - 1, now.month, now.day);
+  bool isRecent(String s) {
+    final start = dates?.starts[s];
+    return start == null || !start.isBefore(yearAgo);
+  }
+  final recent = codes.where(isRecent).toList();
+  final older = codes.where((s) => !isRecent(s)).toList();
+  final pills = [
+    if (recent.length > 1) kAllSemestersPill,
+    ...recent,
+    if (older.isNotEmpty) kOlderSemestersPill,
+  ];
+  final String shown;
+  if (picked != null && pills.contains(picked)) {
+    shown = picked;
+  } else if (recent.isEmpty) {
+    shown = older.isEmpty ? kAllSemestersPill : kOlderSemestersPill;
+  } else if (dates == null) {
+    shown = recent.first;
+  } else {
+    shown = recent.firstWhere(
+      dates.current.contains,
+      orElse: () => recent.firstWhere(dates.started.contains, orElse: () => recent.first),
+    );
+  }
+  final grouped = switch (shown) {
+    kAllSemestersPill => recent,
+    kOlderSemestersPill => older,
+    _ => null,
+  };
+  return (pills: pills, shown: shown, grouped: grouped);
+}
+
+/// The classes of [view]: one semester, or every semester it groups.
+List<ClassInfo> classesOf(List<ClassInfo> classes, SemesterView view) => view.grouped == null
+    ? classes.where((c) => c.semesterCode == view.shown).toList()
+    : classes.where((c) => view.grouped!.contains(c.semesterCode)).toList();
 
 /// Student "Project" tab: one card per class showing the team's project directly, one semester at a time.
 class StudentClassesScreen extends ConsumerStatefulWidget {
@@ -71,38 +141,13 @@ class StudentClassesScreen extends ConsumerStatefulWidget {
 }
 
 class _StudentClassesScreenState extends ConsumerState<StudentClassesScreen> {
-  static const _allSemesters = '';
-
-  /// Semester code picked by the student, [_allSemesters] for every one; null until they pick.
+  /// Pill picked by the student (a semester code, "Tất cả" or "Cũ hơn"); null until they pick.
   String? _picked;
-
-  /// The semester shown: the student's pick, else the newest of theirs running today, else the newest that has
-  /// begun, else their newest. [semesters] is newest first.
-  String _shownSemester(List<String> semesters) {
-    if (_picked != null && (_picked == _allSemesters || semesters.contains(_picked))) return _picked!;
-    final dates = ref.watch(semesterDatesProvider).value;
-    if (dates == null) return semesters.first;
-    return semesters.firstWhere(
-      dates.current.contains,
-      orElse: () => semesters.firstWhere(dates.started.contains, orElse: () => semesters.first),
-    );
-  }
-
-  Future<void> _pickSemester(List<String> semesters, String shown) async {
-    final picked = await pickOption<String>(
-      context,
-      title: 'Xem đề tài theo học kỳ',
-      options: [
-        for (final s in semesters) SheetOption(s == shown ? 'Học kỳ $s ✓' : 'Học kỳ $s', s),
-        SheetOption(shown == _allSemesters ? 'Tất cả các kỳ ✓' : 'Tất cả các kỳ', _allSemesters),
-      ],
-    );
-    if (picked != null && mounted) setState(() => _picked = picked);
-  }
 
   @override
   Widget build(BuildContext context) {
     final value = ref.watch(myClassesProvider);
+    final dates = ref.watch(semesterDatesProvider).value;
     final invitations = ref.watch(invitationsProvider).value ?? [];
     final pending = invitations.where((i) => i.status == 'Pending').length;
     return Scaffold(
@@ -115,65 +160,61 @@ class _StudentClassesScreenState extends ConsumerState<StudentClassesScreen> {
             ref.invalidate(invitationsProvider);
             ref.invalidate(myTeamProvider);
             ref.invalidate(classProjectsProvider);
+            ref.invalidate(semesterDatesProvider);
           },
           builder: (classes) {
-            // Newest semester first, as the API orders the classes.
-            final semesters = classes.map((c) => c.semesterCode).toSet().toList();
-            final shown = semesters.isEmpty ? _allSemesters : _shownSemester(semesters);
-            final shownClasses = shown == _allSemesters
-                ? classes
-                : classes.where((c) => c.semesterCode == shown).toList();
-            final caption = classes.isEmpty
-                ? 'Chưa có lớp'
-                : '${shownClasses.length} lớp · ${shown == _allSemesters ? 'Tất cả các kỳ' : 'Học kỳ $shown'}';
-            return ListView(
-              padding: const EdgeInsets.fromLTRB(16, 4, 16, 24),
+            final view = semesterView(classes, dates, _picked);
+            final shownClasses = classesOf(classes, view);
+            final header = Padding(
+              padding: const EdgeInsets.fromLTRB(20, 4, 4, 0),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: Text(classes.isEmpty ? 'Chưa có lớp' : '${shownClasses.length} lớp',
+                        style: AppText.subhead()),
+                  ),
+                  IconButton(
+                    tooltip: 'Lời mời',
+                    onPressed: () => context.push('/team-invitations'),
+                    icon: Badge(
+                      isLabelVisible: pending > 0,
+                      label: Text('$pending'),
+                      child: const Icon(CupertinoIcons.envelope),
+                    ),
+                  ),
+                  const NotificationBell(),
+                ],
+              ),
+            );
+            final list = ListView(
+              padding: const EdgeInsets.fromLTRB(16, 0, 16, 24),
               children: [
-                Row(
-                  children: [
-                    Expanded(
-                      child: semesters.length < 2
-                          ? Text(caption, style: AppText.subhead())
-                          : Align(
-                              alignment: Alignment.centerLeft,
-                              child: CupertinoButton(
-                                padding: EdgeInsets.zero,
-                                minimumSize: const Size(0, 36),
-                                onPressed: () => _pickSemester(semesters, shown),
-                                child: Row(
-                                  mainAxisSize: MainAxisSize.min,
-                                  children: [
-                                    Flexible(
-                                      child: Text(
-                                        caption,
-                                        overflow: TextOverflow.ellipsis,
-                                        style: AppText.subhead(color: AppColors.primary),
-                                      ),
-                                    ),
-                                    const SizedBox(width: 4),
-                                    const Icon(CupertinoIcons.chevron_down, size: 14, color: AppColors.primary),
-                                  ],
-                                ),
-                              ),
-                            ),
-                    ),
-                    IconButton(
-                      tooltip: 'Lời mời',
-                      onPressed: () => context.push('/team-invitations'),
-                      icon: Badge(
-                        isLabelVisible: pending > 0,
-                        label: Text('$pending'),
-                        child: const Icon(CupertinoIcons.envelope),
-                      ),
-                    ),
-                    const NotificationBell(),
-                  ],
-                ),
                 if (classes.isEmpty) ...[
                   const SizedBox(height: 60),
                   const EmptyView('Bạn chưa thuộc lớp nào.', icon: CupertinoIcons.book),
-                ] else
-                  for (final c in shownClasses) ...[const SizedBox(height: 12), _ClassProjectCard(c)],
+                ] else if (view.grouped == null)
+                  for (final c in shownClasses) ...[const SizedBox(height: 12), _ClassProjectCard(c)]
+                else
+                  for (final s in view.grouped!) ...[
+                    SectionCaption('Học kỳ $s'),
+                    for (final c in classes.where((c) => c.semesterCode == s)) ...[
+                      _ClassProjectCard(c),
+                      const SizedBox(height: 12),
+                    ],
+                  ],
+              ],
+            );
+            return Column(
+              children: [
+                header,
+                // Pills like the Components tab: All, each recent semester newest first, then older ones.
+                if (view.pills.length > 1)
+                  FilterBar(
+                    labels: view.pills,
+                    selected: view.shown,
+                    onSelected: (l) => setState(() => _picked = l),
+                  ),
+                Expanded(child: list),
               ],
             );
           },

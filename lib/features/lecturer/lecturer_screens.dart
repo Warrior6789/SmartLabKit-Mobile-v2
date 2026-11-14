@@ -196,32 +196,77 @@ class PendingProjectRow extends StatelessWidget {
   }
 }
 
-class LecturerClassesScreen extends ConsumerWidget {
+/// The lecturer's classes, one semester at a time (the current one by default), sorted by class code.
+/// Only semesters from the past year get a pill; older ones are grouped under "Cũ hơn".
+class LecturerClassesScreen extends ConsumerStatefulWidget {
   const LecturerClassesScreen({super.key});
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<LecturerClassesScreen> createState() => _LecturerClassesScreenState();
+}
+
+class _LecturerClassesScreenState extends ConsumerState<LecturerClassesScreen> {
+  /// Pill picked by the lecturer (a semester code, "Tất cả" or "Cũ hơn"); null until they pick.
+  String? _picked;
+
+  Widget _section(List<ClassInfo> classes) => GroupedSection(
+        dividerIndent: 58,
+        children: [
+          for (final c in classes)
+            ClassCard(c, onTap: () => context.push('/lecturer/classes/${c.id}')),
+        ],
+      );
+
+  @override
+  Widget build(BuildContext context) {
+    final dates = ref.watch(semesterDatesProvider).value;
     return Scaffold(
       appBar: AppBar(title: const Text('Lớp của tôi'), actions: const [NotificationBell()]),
       body: AsyncBody<List<ClassInfo>>(
         value: ref.watch(lecturerClassesProvider),
-        onRefresh: () async => ref.invalidate(lecturerClassesProvider),
-        builder: (classes) => classes.isEmpty
-            ? ListView(children: const [
-                SizedBox(height: 60),
-                EmptyView('Bạn chưa được phân công lớp nào', icon: CupertinoIcons.book),
-              ])
-            : ListView(
-                padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
-                children: [
-                  GroupedSection(
-                    dividerIndent: 58,
-                    children: [
-                      for (final c in classes) ClassCard(c, onTap: () => context.push('/lecturer/classes/${c.id}')),
-                    ],
-                  ),
-                ],
+        onRefresh: () async {
+          ref.invalidate(lecturerClassesProvider);
+          ref.invalidate(semesterDatesProvider);
+        },
+        builder: (all) {
+          if (all.isEmpty) {
+            return ListView(children: const [
+              SizedBox(height: 60),
+              EmptyView('Bạn chưa được phân công lớp nào', icon: CupertinoIcons.book),
+            ]);
+          }
+          final classes = [...all]..sort((a, b) => a.classCode.compareTo(b.classCode));
+          final view = semesterView(classes, dates, _picked);
+          final shownClasses = classesOf(classes, view);
+          final list = ListView(
+            padding: const EdgeInsets.fromLTRB(16, 4, 16, 24),
+            children: [
+              Padding(
+                padding: const EdgeInsets.fromLTRB(4, 4, 4, 8),
+                child: Text('${shownClasses.length} lớp', style: AppText.subhead()),
               ),
+              if (view.grouped == null)
+                _section(shownClasses)
+              else
+                for (final s in view.grouped!) ...[
+                  SectionCaption('Học kỳ $s'),
+                  _section(classes.where((c) => c.semesterCode == s).toList()),
+                ],
+            ],
+          );
+          if (view.pills.length < 2) return list;
+          return Column(
+            children: [
+              // Pills like the Components tab: All, each recent semester newest first, then older ones.
+              FilterBar(
+                labels: view.pills,
+                selected: view.shown,
+                onSelected: (l) => setState(() => _picked = l),
+              ),
+              Expanded(child: list),
+            ],
+          );
+        },
       ),
     );
   }
