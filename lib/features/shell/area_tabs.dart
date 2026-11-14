@@ -45,7 +45,7 @@ List<AreaTab> areaTabs(AppArea area, ValueChanged<int> openTab) {
         const AreaTab('Hàng chờ', CupertinoIcons.tray_full, StaffQueueScreen(),
             selectedIcon: CupertinoIcons.tray_full_fill),
         const AreaTab('Chuyển hàng', CupertinoIcons.arrow_2_squarepath, TransfersScreen()),
-        const AreaTab('Tra cứu', CupertinoIcons.search, UnitLookupScreen()),
+        const AreaTab('Tra cứu', CupertinoIcons.search, StaffLookupScreen()),
         const AreaTab('Sự cố', CupertinoIcons.exclamationmark_triangle, IssueListScreen(mine: false),
             selectedIcon: CupertinoIcons.exclamationmark_triangle_fill),
         ...profileTab(),

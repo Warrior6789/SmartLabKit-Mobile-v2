@@ -9,6 +9,7 @@ import '../../core/models.dart';
 import '../../core/theme.dart';
 import '../../core/widgets/common.dart';
 import '../borrow/borrow_screens.dart';
+import '../components/components_screens.dart';
 import '../notifications/notifications_screen.dart';
 import 'staff_pickers.dart';
 
@@ -1056,6 +1057,53 @@ class TransfersScreen extends ConsumerWidget {
                   );
                 },
               ),
+      ),
+    );
+  }
+}
+
+/// Lab Staff "Lookup" tab: the component catalog (grid or list, with stock) or a unit search by code / serial,
+/// switched at the top. Both stay alive, so switching back keeps the search and scroll position.
+class StaffLookupScreen extends StatefulWidget {
+  const StaffLookupScreen({super.key});
+
+  @override
+  State<StaffLookupScreen> createState() => _StaffLookupScreenState();
+}
+
+class _StaffLookupScreenState extends State<StaffLookupScreen> {
+  /// 0 = components, 1 = units.
+  int _view = 0;
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      body: SafeArea(
+        bottom: false,
+        child: Column(
+          children: [
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
+              child: SizedBox(
+                width: double.infinity,
+                child: CupertinoSlidingSegmentedControl<int>(
+                  groupValue: _view,
+                  children: const {
+                    0: Padding(padding: EdgeInsets.symmetric(vertical: 6), child: Text('Linh kiện')),
+                    1: Padding(padding: EdgeInsets.symmetric(vertical: 6), child: Text('Thiết bị')),
+                  },
+                  onValueChanged: (v) => setState(() => _view = v ?? 0),
+                ),
+              ),
+            ),
+            Expanded(
+              child: IndexedStack(
+                index: _view,
+                children: const [ComponentCatalogScreen(), UnitLookupScreen()],
+              ),
+            ),
+          ],
+        ),
       ),
     );
   }
