@@ -205,7 +205,7 @@ class _ComponentCatalogScreenState extends ConsumerState<ComponentCatalogScreen>
                             childAspectRatio: 0.74,
                           ),
                           itemCount: items.length,
-                          itemBuilder: (context, i) => _ComponentTile(items[i], onTap: () => _open(items[i])),
+                          itemBuilder: (context, i) => ComponentTile(items[i], onTap: () => _open(items[i])),
                         ),
                     ],
                   );
@@ -246,12 +246,19 @@ class CategoryPill extends StatelessWidget {
   }
 }
 
-/// Square photo on top, name and availability underneath.
-class _ComponentTile extends ConsumerWidget {
-  const _ComponentTile(this.c, {required this.onTap});
+/// Square photo on top, name and availability underneath. Also the grid form of the inventory Components tab,
+/// which marks inactive components and shows a camera where the photo is missing.
+class ComponentTile extends ConsumerWidget {
+  const ComponentTile(this.c, {super.key, required this.onTap, this.markInactive = false, this.missingPhotoIcon});
 
   final ComponentSummary c;
   final VoidCallback onTap;
+
+  /// Puts an "Inactive" badge on the photo of a component no longer in use.
+  final bool markInactive;
+
+  /// Icon shown when there is no photo; the default box when null.
+  final IconData? missingPhotoIcon;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -267,7 +274,17 @@ class _ComponentTile extends ConsumerWidget {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            AspectRatio(aspectRatio: 1, child: _Photo(c.imageUrl)),
+            AspectRatio(
+              aspectRatio: 1,
+              child: Stack(
+                fit: StackFit.expand,
+                children: [
+                  _Photo(c.imageUrl, placeholderIcon: missingPhotoIcon),
+                  if (markInactive && !c.isActive)
+                    const Positioned(top: 8, left: 8, child: StatusBadge('Inactive')),
+                ],
+              ),
+            ),
             // The name takes whatever height is left, so a two-line name plus the stock line never overflows the tile.
             Expanded(
               child: Padding(
@@ -335,7 +352,7 @@ class _PdfThumb extends StatelessWidget {
   }
 }
 
-/// List form of [_ComponentTile]: small photo and name; staff also see what is left.
+/// List form of [ComponentTile]: small photo and name; staff also see what is left.
 class _ComponentListRow extends ConsumerWidget {
   const _ComponentListRow(this.c, {required this.onTap});
 
@@ -360,17 +377,18 @@ class _ComponentListRow extends ConsumerWidget {
 }
 
 class _Photo extends StatelessWidget {
-  const _Photo(this.url, {this.iconSize = 40});
+  const _Photo(this.url, {this.iconSize = 40, this.placeholderIcon});
 
   final String? url;
   final double iconSize;
+  final IconData? placeholderIcon;
 
   @override
   Widget build(BuildContext context) {
     final placeholder = ColoredBox(
       color: const Color(0xFFF2F2F7),
       child: Center(
-        child: Icon(CupertinoIcons.cube_box, size: iconSize, color: const Color(0xFFC7C7CC)),
+        child: Icon(placeholderIcon ?? CupertinoIcons.cube_box, size: iconSize, color: const Color(0xFFC7C7CC)),
       ),
     );
     if (url == null) return placeholder;

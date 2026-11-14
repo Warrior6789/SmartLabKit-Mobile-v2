@@ -67,6 +67,8 @@ class _ManageComponentsScreenState extends ConsumerState<ManageComponentsScreen>
     final q = (search: _query, categoryId: _categoryId);
     final value = ref.watch(manageComponentsProvider(q));
     final categories = ref.watch(categoriesProvider).value ?? [];
+    // Same grid / list choice as the catalog of the other roles.
+    final asList = ref.watch(catalogListViewProvider);
     // Tab: no title, search + bell on one row. Opened from Profile: a page with a back button.
     final pushed = context.canPop();
     return Scaffold(
@@ -87,6 +89,11 @@ class _ManageComponentsScreenState extends ConsumerState<ManageComponentsScreen>
                     setState(() => _query = '');
                   },
                 ),
+              ),
+              IconButton(
+                tooltip: asList ? 'Xem dạng lưới' : 'Xem dạng danh sách',
+                onPressed: () => ref.read(catalogListViewProvider.notifier).toggle(),
+                icon: Icon(asList ? CupertinoIcons.square_grid_2x2 : CupertinoIcons.list_bullet),
               ),
               if (!pushed) const NotificationBell(),
             ]),
@@ -132,6 +139,33 @@ class _ManageComponentsScreenState extends ConsumerState<ManageComponentsScreen>
                       ),
                     ];
                   }
+                  Future<void> open(ComponentSummary c) async {
+                    await context.push('/components/${c.id}');
+                    ref.invalidate(manageComponentsProvider(q));
+                  }
+
+                  if (!asList) {
+                    return [
+                      GridView.builder(
+                        shrinkWrap: true,
+                        physics: const NeverScrollableScrollPhysics(),
+                        padding: EdgeInsets.zero,
+                        gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(
+                          maxCrossAxisExtent: 220,
+                          mainAxisSpacing: 12,
+                          crossAxisSpacing: 12,
+                          childAspectRatio: 0.74,
+                        ),
+                        itemCount: items.length,
+                        itemBuilder: (context, i) => ComponentTile(
+                          items[i],
+                          markInactive: true,
+                          missingPhotoIcon: CupertinoIcons.camera,
+                          onTap: () => open(items[i]),
+                        ),
+                      ),
+                    ];
+                  }
                   return [
                     GroupedSection(
                       dividerIndent: 72,
@@ -143,10 +177,7 @@ class _ManageComponentsScreenState extends ConsumerState<ManageComponentsScreen>
                             // Inactive ones are listed too (the home tile counts only active), so mark them.
                             // A missing photo already shows as the camera placeholder thumbnail.
                             trailing: c.isActive ? null : const StatusBadge('Inactive'),
-                            onTap: () async {
-                              await context.push('/components/${c.id}');
-                              ref.invalidate(manageComponentsProvider(q));
-                            },
+                            onTap: () => open(c),
                           ),
                       ],
                     ),
