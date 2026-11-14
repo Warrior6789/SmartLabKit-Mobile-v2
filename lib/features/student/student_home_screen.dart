@@ -107,6 +107,7 @@ class StudentHomeScreen extends ConsumerWidget {
     final invitations = (ref.watch(invitationsProvider).value ?? []).where((i) => i.status == 'Pending').toList();
     final overdue = borrows.value?.where((r) => r.isOverdue).toList() ?? const <BorrowRequest>[];
     final projects = ref.watch(myProjectsProvider);
+    final dates = ref.watch(semesterDatesProvider).value;
 
     Future<void> refresh() async {
       ref.invalidate(activeBorrowsProvider);
@@ -116,6 +117,7 @@ class StudentHomeScreen extends ConsumerWidget {
       ref.invalidate(myProjectsProvider);
       ref.invalidate(invitationsProvider);
       ref.invalidate(unreadCountProvider);
+      ref.invalidate(semesterDatesProvider);
       await Future.wait([
         ref.read(activeBorrowsProvider.future).catchError((_) => <BorrowRequest>[]),
         ref.read(myClassesProvider.future).catchError((_) => <ClassInfo>[]),
@@ -221,11 +223,44 @@ class StudentHomeScreen extends ConsumerWidget {
                           loading: () => const _LoadingGroup(),
                           error: (e, _) => ErrorView(e, onRetry: refresh),
                           data: (list) {
-                            final withProject = list.where((p) => p.project != null).toList();
-                            if (withProject.isNotEmpty) {
-                              return Column(children: [for (final p in withProject) _ProjectWidget(p)]);
+                            // Home shows what is going on: unfinished projects of the past year's semesters,
+                            // the current semester (the one the Project tab opens on) first, then newest first.
+                            // An unfinished project of a semester that just ended is still work in progress.
+                            // Finished and older ones are under "Xem tất cả".
+                            final view = semesterView([for (final p in list) p.classInfo], dates, null);
+                            final recent = [
+                              if (view.grouped == null) view.shown,
+                              for (final s in view.pills)
+                                if (s != kAllSemestersPill && s != kOlderSemestersPill && s != view.shown) s,
+                            ];
+                            final current = view.grouped == null
+                                ? list.where((p) => p.classInfo.semesterCode == view.shown).toList()
+                                : const <_ClassProject>[];
+                            final active = list
+                                .where((p) =>
+                                    p.project != null &&
+                                    p.project!.finalStatus != 'Accepted' &&
+                                    recent.contains(p.classInfo.semesterCode))
+                                .toList()
+                              ..sort((a, b) => recent
+                                  .indexOf(a.classInfo.semesterCode)
+                                  .compareTo(recent.indexOf(b.classInfo.semesterCode)));
+                            if (active.isNotEmpty) {
+                              // Only the most pressing one; the others are a tap away in the Project tab.
+                              return Column(children: [
+                                _ProjectWidget(active.first),
+                                if (active.length > 1)
+                                  _MoreProjects(
+                                    count: active.length - 1,
+                                    onOpen: onOpenTab == null ? null : () => openTab(_projectTab),
+                                  ),
+                              ]);
                             }
-                            return _GettingStarted(list.isEmpty ? null : list.first);
+                            final done = list.where((p) => p.project != null).length;
+                            if (done > 0) {
+                              return _AllDone(count: done, onOpen: onOpenTab == null ? null : () => openTab(_projectTab));
+                            }
+                            return _GettingStarted(current.firstOrNull ?? list.firstOrNull);
                           },
                         ),
                       ],
@@ -838,6 +873,63 @@ class _ProjectWidget extends StatelessWidget {
               ],
             ),
           ),
+        ],
+      ),
+    );
+  }
+}
+
+/// Line under the Home project card when more projects are running: how many, and a way to the Project tab.
+class _MoreProjects extends StatelessWidget {
+  const _MoreProjects({required this.count, this.onOpen});
+
+  final int count;
+  final VoidCallback? onOpen;
+
+  @override
+  Widget build(BuildContext context) {
+    return CupertinoButton(
+      padding: const EdgeInsets.symmetric(horizontal: 4),
+      minimumSize: const Size(0, 36),
+      onPressed: onOpen,
+      child: Row(
+        children: [
+          Expanded(
+            child: Text('Còn $count đề tài đang làm khác', style: AppText.subhead(color: AppColors.primary)),
+          ),
+          if (onOpen != null) const Icon(CupertinoIcons.chevron_forward, size: 14, color: AppColors.primary),
+        ],
+      ),
+    );
+  }
+}
+
+/// Home when every project of the student is finished or belongs to another semester: one line to the Project tab.
+class _AllDone extends StatelessWidget {
+  const _AllDone({required this.count, this.onOpen});
+
+  final int count;
+  final VoidCallback? onOpen;
+
+  @override
+  Widget build(BuildContext context) {
+    return _WidgetCard(
+      onTap: onOpen ?? () {},
+      child: Row(
+        children: [
+          const SettingsIcon(CupertinoIcons.checkmark_seal_fill, AppColors.success, size: 32),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text('Không có đề tài đang làm', style: AppText.headline()),
+                const SizedBox(height: 1),
+                Text('$count đề tài đã xong hoặc ở kỳ khác', style: AppText.footnote()),
+              ],
+            ),
+          ),
+          if (onOpen != null) const Icon(CupertinoIcons.chevron_forward, size: 16, color: AppColors.textMuted),
         ],
       ),
     );
