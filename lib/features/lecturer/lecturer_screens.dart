@@ -294,6 +294,7 @@ class LecturerClassDetailScreen extends ConsumerWidget {
         onRefresh: () async {
           ref.invalidate(classProvider(classId));
           ref.invalidate(classStudentsProvider(classId));
+          ref.invalidate(classProjectsProvider(classId));
         },
         builder: (c) => ListView(
           padding: const EdgeInsets.fromLTRB(16, 4, 16, 32),
@@ -637,8 +638,9 @@ final classStudentsProvider = FutureProvider.autoDispose.family<List<Json>, Stri
   return ref.watch(apiProvider).getList('/api/classes/$classId/students', (j) => j);
 });
 
-/// "Students" section of a class page: count, students without a team, search, and one row per student.
-/// Tapping a student opens their team or emails them.
+/// "Students" section of a class page: count, students without a team, search, and either one block per team
+/// (team row with its project, then its members) or one row per student. Tapping a student opens their team
+/// or emails them.
 class ClassRoster extends ConsumerStatefulWidget {
   const ClassRoster({super.key, required this.classId});
 
@@ -650,6 +652,7 @@ class ClassRoster extends ConsumerStatefulWidget {
 
 class _ClassRosterState extends ConsumerState<ClassRoster> {
   String _search = '';
+  bool _byTeam = true;
 
   Future<void> _actions(Json s) async {
     final action = await pickOption<String>(
@@ -668,6 +671,70 @@ class _ClassRosterState extends ConsumerState<ClassRoster> {
     }
     final ok = await launchUrl(Uri(scheme: 'mailto', path: s['email'] as String));
     if (!ok && mounted) showMessage(context, 'Không mở được ứng dụng email', error: true);
+  }
+
+  Widget _studentRow(Json s, {bool showTeam = true}) => GroupedRow(
+        leading: Opacity(
+          opacity: s['status'] == 'Studying' ? 1 : 0.4,
+          child: Avatar(name: s['fullName'] as String, url: s['avatarUrl'] as String?, radius: 18),
+        ),
+        title: s['fullName'] as String,
+        subtitle: [
+          s['studentCode'],
+          if (showTeam && s['teamName'] != null)
+            '${s['teamName']}${s['isTeamLeader'] == true ? ' (leader)' : ''}'
+          else if (!showTeam && s['isTeamLeader'] == true)
+            'Trưởng nhóm',
+        ].join(' · '),
+        trailing: s['status'] != 'Studying'
+            ? StatusBadge(s['status'] as String)
+            : s['teamId'] == null
+                ? const StatusBadge('No team')
+                : null,
+        onTap: () => _actions(s),
+      );
+
+  /// One block per team, by name: the team (with its project when there is one), then its members, leader
+  /// first. Students without a team come last.
+  List<Widget> _teamBlocks(List<Json> all, List<Json> shown) {
+    final projects = ref.watch(classProjectsProvider(widget.classId)).value ?? const <Project>[];
+    final teamIds = <String, String>{
+      for (final s in all)
+        if (s['teamId'] != null) s['teamId'] as String: s['teamName'] as String? ?? 'Nhóm',
+    };
+    final order = teamIds.keys.toList()
+      ..sort((a, b) => teamIds[a]!.toLowerCase().compareTo(teamIds[b]!.toLowerCase()));
+    final blocks = <Widget>[];
+    for (final id in order) {
+      final members = all.where((s) => s['teamId'] == id).toList()
+        ..sort((a, b) => (b['isTeamLeader'] == true ? 1 : 0).compareTo(a['isTeamLeader'] == true ? 1 : 0));
+      final visible = members.where(shown.contains).toList();
+      if (visible.isEmpty) continue;
+      final project = projects.where((p) => p.teamId == id).firstOrNull;
+      blocks.add(const SizedBox(height: 12));
+      blocks.add(GroupedSection(
+        dividerIndent: 64,
+        children: [
+          GroupedRow(
+            leading: const SettingsIcon(CupertinoIcons.person_3_fill, AppColors.indigo),
+            title: teamIds[id]!,
+            subtitle: [
+              '${members.length} thành viên',
+              project == null ? 'Chưa có đề tài' : project.title,
+            ].join(' · '),
+            trailing: project == null ? null : StatusBadge(project.status),
+            onTap: () => context.push('/teams/$id'),
+          ),
+          for (final s in visible) _studentRow(s, showTeam: false),
+        ],
+      ));
+    }
+    final loners = shown.where((s) => s['teamId'] == null).toList();
+    if (loners.isNotEmpty) {
+      blocks.add(SectionCaption('Chưa có nhóm (${loners.length})'));
+      blocks.add(GroupedSection(dividerIndent: 64, children: [for (final s in loners) _studentRow(s)]));
+    }
+    return blocks;
   }
 
   @override
@@ -691,7 +758,8 @@ class _ClassRosterState extends ConsumerState<ClassRoster> {
             : all
                 .where((s) =>
                     (s['fullName'] as String).toLowerCase().contains(q) ||
-                    (s['studentCode'] as String).toLowerCase().contains(q))
+                    (s['studentCode'] as String).toLowerCase().contains(q) ||
+                    ((s['teamName'] as String?) ?? '').toLowerCase().contains(q))
                 .toList();
         return Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -700,11 +768,23 @@ class _ClassRosterState extends ConsumerState<ClassRoster> {
               'Sinh viên (${studying.length})',
               trailing: noTeam > 0 ? Text('$noTeam chưa có nhóm', style: AppText.footnote(color: AppColors.warning)) : null,
             ),
+            if (all.isNotEmpty)
+              Padding(
+                padding: const EdgeInsets.only(bottom: 8),
+                child: CupertinoSlidingSegmentedControl<bool>(
+                  groupValue: _byTeam,
+                  children: const {
+                    true: Padding(padding: EdgeInsets.symmetric(vertical: 6), child: Text('Theo nhóm')),
+                    false: Padding(padding: EdgeInsets.symmetric(vertical: 6), child: Text('Danh sách')),
+                  },
+                  onValueChanged: (v) => setState(() => _byTeam = v ?? true),
+                ),
+              ),
             if (all.length > 8)
               Padding(
                 padding: const EdgeInsets.only(bottom: 8),
                 child: CupertinoSearchTextField(
-                  placeholder: 'Tên hoặc mã sinh viên',
+                  placeholder: 'Tên, mã sinh viên hoặc nhóm',
                   style: AppText.body(),
                   onChanged: (v) => setState(() => _search = v.trim()),
                 ),
@@ -716,30 +796,10 @@ class _ClassRosterState extends ConsumerState<ClassRoster> {
                   child: Text('Chưa có sinh viên.', style: AppText.subhead()),
                 ),
               ])
+            else if (_byTeam)
+              ..._teamBlocks(all, shown)
             else
-              GroupedSection(
-                dividerIndent: 64,
-                children: [
-                  for (final s in shown)
-                    GroupedRow(
-                      leading: Opacity(
-                        opacity: s['status'] == 'Studying' ? 1 : 0.4,
-                        child: Avatar(name: s['fullName'] as String, url: s['avatarUrl'] as String?, radius: 18),
-                      ),
-                      title: s['fullName'] as String,
-                      subtitle: [
-                        s['studentCode'],
-                        if (s['teamName'] != null) '${s['teamName']}${s['isTeamLeader'] == true ? ' (leader)' : ''}',
-                      ].join(' · '),
-                      trailing: s['status'] != 'Studying'
-                          ? StatusBadge(s['status'] as String)
-                          : s['teamId'] == null
-                              ? const StatusBadge('No team')
-                              : null,
-                      onTap: () => _actions(s),
-                    ),
-                ],
-              ),
+              GroupedSection(dividerIndent: 64, children: [for (final s in shown) _studentRow(s)]),
           ],
         );
       },
