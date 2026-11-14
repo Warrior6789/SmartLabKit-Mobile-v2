@@ -213,7 +213,7 @@ class _LecturerClassesScreenState extends ConsumerState<LecturerClassesScreen> {
         dividerIndent: 58,
         children: [
           for (final c in classes)
-            ClassCard(c, onTap: () => context.push('/lecturer/classes/${c.id}')),
+            ClassCard(c, forLecturer: true, onTap: () => context.push('/lecturer/classes/${c.id}')),
         ],
       );
 

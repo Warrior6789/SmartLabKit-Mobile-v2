@@ -317,10 +317,13 @@ class _ClassProjectCard extends ConsumerWidget {
 
 /// A class as a grouped-list row; rounded so it also works standing alone.
 class ClassCard extends StatelessWidget {
-  const ClassCard(this.c, {super.key, required this.onTap});
+  const ClassCard(this.c, {super.key, required this.onTap, this.forLecturer = false});
 
   final ClassInfo c;
   final VoidCallback onTap;
+
+  /// The lecturer's own list: their name is implied, so show the head count instead.
+  final bool forLecturer;
 
   @override
   Widget build(BuildContext context) {
@@ -331,7 +334,9 @@ class ClassCard extends StatelessWidget {
       child: GroupedRow(
         leading: const SettingsIcon(CupertinoIcons.book_fill, AppColors.indigo),
         title: c.courseName,
-        subtitle: [c.classCode, ?c.instructorName].join(' · '),
+        subtitle: forLecturer
+            ? '${c.classCode} · ${c.currentStudents}/${c.maxStudents} sinh viên'
+            : [c.classCode, ?c.instructorName].join(' · '),
         onTap: onTap,
       ),
     );
