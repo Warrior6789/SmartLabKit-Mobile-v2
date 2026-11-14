@@ -268,16 +268,18 @@ class _ComponentTile extends ConsumerWidget {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             AspectRatio(aspectRatio: 1, child: _Photo(c.imageUrl)),
-            Padding(
-              padding: const EdgeInsets.fromLTRB(10, 8, 10, 0),
-              child: Text(
-                c.name,
-                maxLines: 2,
-                overflow: TextOverflow.ellipsis,
-                style: AppText.subhead(color: AppColors.label).copyWith(fontWeight: FontWeight.w600, height: 1.25),
+            // The name takes whatever height is left, so a two-line name plus the stock line never overflows the tile.
+            Expanded(
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(10, 8, 10, 0),
+                child: Text(
+                  c.name,
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: AppText.subhead(color: AppColors.label).copyWith(fontWeight: FontWeight.w600, height: 1.25),
+                ),
               ),
             ),
-            const Spacer(),
             if (showsAvailability)
               Padding(
                 padding: const EdgeInsets.fromLTRB(10, 0, 10, 10),
