@@ -629,7 +629,10 @@ class ComponentDetailScreen extends ConsumerWidget {
                           t['videoUrl'] == null ? AppColors.warning : AppColors.danger,
                         ),
                         title: t['title'] as String,
-                        subtitle: '${t['authorName'] ?? ''} · ${t['content'] ?? ''}',
+                        // No author: who wrote a guide doesn't matter to the reader.
+                        subtitle: (t['content'] as String?)?.trim().isNotEmpty == true
+                            ? (t['content'] as String).trim()
+                            : (t['videoUrl'] == null ? null : 'Video hướng dẫn'),
                         onTap: () => _tutorialActions(context, ref, t),
                       ),
                     if (canWriteTutorials)
