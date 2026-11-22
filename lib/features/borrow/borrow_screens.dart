@@ -346,7 +346,6 @@ class _ItemRow extends StatelessWidget {
   Widget build(BuildContext context) {
     final details = <String>[
       if (item.isConsumable) '${item.quantity} ${item.unit}' else item.itemCode ?? item.componentCode,
-      if (item.waitingTransfer) item.dispatchedAt != null ? 'đang trên đường' : 'đang chờ chuyển',
       if (item.returnCondition != null) 'đã trả: ${viLabel(item.returnCondition!)}',
     ];
     return GroupedRow(

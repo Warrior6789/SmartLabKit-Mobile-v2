@@ -262,7 +262,6 @@ class _StaffQueueScreenState extends ConsumerState<StaffQueueScreen> {
 List<Widget> staffBorrowActions(BuildContext context, WidgetRef ref, BorrowRequest r) {
   void refresh() => ref.invalidate(borrowDetailProvider(r.id));
   final pendingReplacements = r.items.where((i) => i.status == 'Pending' && r.isActiveLoan).toList();
-  final waitingTransfer = r.items.any((i) => i.waitingTransfer);
 
   /// True when the opened screen finished the request's step and the staff should go back to the queue.
   Future<void> open(Widget screen) async {
@@ -318,7 +317,7 @@ List<Widget> staffBorrowActions(BuildContext context, WidgetRef ref, BorrowReque
             GroupedRow(
               leading: const SettingsIcon(CupertinoIcons.arrow_2_squarepath, AppColors.warning),
               title: line.componentName,
-              subtitle: line.waitingTransfer ? 'Đang chờ chuyển từ ${line.sourceRoomCode}' : 'Sẵn sàng giao',
+              subtitle: 'Sẵn sàng giao',
               trailing: Row(
                 mainAxisSize: MainAxisSize.min,
                 children: [
@@ -333,7 +332,7 @@ List<Widget> staffBorrowActions(BuildContext context, WidgetRef ref, BorrowReque
                     minimumSize: const Size(0, 32),
                     borderRadius: BorderRadius.circular(16),
                     color: AppColors.primary,
-                    onPressed: line.waitingTransfer ? null : () => open(IssueReplacementScreen(request: r, line: line)),
+                    onPressed: () => open(IssueReplacementScreen(request: r, line: line)),
                     child: Text(
                       'Giao',
                       style: AppText.subhead(color: Colors.white).copyWith(fontWeight: FontWeight.w600),
@@ -347,10 +346,7 @@ List<Widget> staffBorrowActions(BuildContext context, WidgetRef ref, BorrowReque
       const SizedBox(height: 16),
     ],
     if (r.status == 'Approved')
-      FilledButton(
-        onPressed: waitingTransfer ? null : labAccept,
-        child: Text(waitingTransfer ? 'Đang chờ chuyển giữa các lab' : 'Chấp nhận đơn'),
-      ),
+      FilledButton(onPressed: labAccept, child: const Text('Chấp nhận đơn')),
     if (r.status == 'Ready')
       FilledButton(onPressed: () => open(HandoverScreen(request: r)), child: const Text('Xác minh và bàn giao')),
     if (r.isActiveLoan) ...[
@@ -790,11 +786,8 @@ class _ReplaceDamagedScreenState extends ConsumerState<ReplaceDamagedScreen> {
           body: {'borrowItemId': _line!.id, 'photoId': _photo!.id}) as Json;
       if (!mounted) return;
       final replacementId = data['replacementBorrowItemId'] as String?;
-      final waiting = data['waitingTransfer'] as bool? ?? false;
       if (replacementId == null) {
-        showMessage(context, 'Không còn thiết bị thay thế. Sinh viên tiếp tục mà không có linh kiện này.');
-      } else if (waiting) {
-        showMessage(context, 'Đang chờ chuyển thiết bị thay thế từ ${data['sourceRoomCode']}');
+        showMessage(context, 'Lab không còn thiết bị thay thế. Sinh viên tiếp tục mà không có linh kiện này.');
       } else {
         showMessage(context, 'Đã ghi nhận thiết bị hỏng, giờ hãy phát thiết bị thay thế');
       }

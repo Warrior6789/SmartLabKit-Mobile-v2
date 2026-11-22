@@ -199,10 +199,7 @@ class BorrowItem {
   String get unit => json['unit'] as String;
   int get quantity => json['quantity'] as int;
   String get status => json['status'] as String;
-  String? get sourceRoomId => json['sourceRoomId'] as String?;
-  String? get sourceRoomCode => json['sourceRoomCode'] as String?;
   DateTime? get receivedAt => parseDate(json['receivedAt']);
-  DateTime? get dispatchedAt => parseDate(json['dispatchedAt']);
   DateTime? get issuedAt => parseDate(json['issuedAt']);
   String? get componentItemId => json['componentItemId'] as String?;
   String? get itemCode => json['itemCode'] as String?;
@@ -211,7 +208,6 @@ class BorrowItem {
   String? get returnCondition => json['returnCondition'] as String?;
 
   bool get isConsumable => trackingType == 'CONSUMABLE';
-  bool get waitingTransfer => sourceRoomId != null && receivedAt == null;
 }
 
 class HandoverPhoto {
@@ -269,7 +265,6 @@ class BorrowRequest {
   DateTime get dueDate => parseDate(json['dueDate'])!;
   DateTime? get returnedAt => parseDate(json['returnedAt']);
   int get itemCount => json['itemCount'] as int? ?? items.length;
-  int get waitingTransferCount => json['waitingTransferCount'] as int? ?? 0;
   String? get purpose => json['purpose'] as String?;
   String? get rejectReason => json['rejectReason'] as String?;
   List<BorrowItem> get items => parseList(json['items'], BorrowItem.new);
