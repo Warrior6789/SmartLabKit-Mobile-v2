@@ -30,10 +30,6 @@ Future<Paged<BorrowRequest>> _loadQueue(ApiClient api, StaffQuery q, int page) {
   );
 }
 
-final transfersProvider = FutureProvider.autoDispose<Paged<Json>>((ref) {
-  return ref.watch(apiProvider).getPaged('/api/borrow-requests/transfers', (j) => j, size: 100);
-});
-
 const _queueTabs = <String, ({String? status, bool overdue})>{
   'Pending': (status: 'Pending', overdue: false),
   'Approved': (status: 'Approved', overdue: false),
@@ -957,106 +953,6 @@ class _IssueReplacementScreenState extends ConsumerState<IssueReplacementScreen>
             ],
           ),
         ],
-      ),
-    );
-  }
-}
-
-class TransfersScreen extends ConsumerWidget {
-  const TransfersScreen({super.key});
-
-  Future<void> _receive(BuildContext context, WidgetRef ref, Json t) async {
-    final cabinet = await pickCabinet(context, t['pickupRoomId'] as String, title: 'Cất vào tủ');
-    if (cabinet == null || !context.mounted) return;
-    var itemIds = <dynamic>[];
-    if (t['trackingType'] != 'CONSUMABLE') {
-      final units = await pickUnits(context,
-          componentId: t['componentId'] as String,
-          componentName: '${t['componentName']} (từ ${t['sourceRoomCode']})',
-          roomId: t['sourceRoomId'] as String,
-          count: t['quantity'] as int);
-      if (units == null || !context.mounted) return;
-      itemIds = units.map((u) => u['itemId']).toList();
-    }
-    final ok = await runAction(context, () async {
-      await ref.read(apiProvider).post('/api/borrow-requests/${t['borrowRequestId']}/receive', body: {
-        'borrowItemId': t['borrowItemId'],
-        'toCabinetId': cabinet['cabinetId'],
-        'itemIds': itemIds,
-      });
-    }, success: 'Đã nhận hàng chuyển kho');
-    if (ok) ref.invalidate(transfersProvider);
-  }
-
-  Future<void> _dispatch(BuildContext context, WidgetRef ref, Json t) async {
-    final ok = await runAction(context, () async {
-      await ref
-          .read(apiProvider)
-          .post('/api/borrow-requests/${t['borrowRequestId']}/dispatch', body: {'borrowItemId': t['borrowItemId']});
-    }, success: 'Đã báo gửi hàng');
-    if (ok) ref.invalidate(transfersProvider);
-  }
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    return Scaffold(
-      appBar: AppBar(title: const Text('Chuyển hàng'), actions: const [NotificationBell()]),
-      body: AsyncBody<Paged<Json>>(
-        value: ref.watch(transfersProvider),
-        onRefresh: () async => ref.invalidate(transfersProvider),
-        builder: (page) => page.items.isEmpty
-            ? ListView(
-                children: const [
-                  SizedBox(height: 60),
-                  EmptyView('Không có hàng chờ chuyển', icon: CupertinoIcons.arrow_2_squarepath),
-                ],
-              )
-            : ListView.separated(
-                padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
-                itemCount: page.items.length,
-                separatorBuilder: (_, _) => const SizedBox(height: 12),
-                itemBuilder: (_, i) {
-                  final t = page.items[i];
-                  final dispatched = parseDate(t['dispatchedAt']);
-                  final canReceive = t['canReceive'] != false;
-                  final canDispatch = t['canDispatch'] == true && dispatched == null;
-                  return GroupedSection(
-                    children: [
-                      GroupedRow(
-                        leading: const SettingsIcon(CupertinoIcons.arrow_right_arrow_left, AppColors.warning),
-                        title: '${t['componentName']} ×${t['quantity']} ${t['unit']}',
-                        subtitle: '#${t['requestCode']} · ${t['sourceRoomCode']} → ${t['pickupRoomCode']}'
-                            '\n${dispatched == null ? 'Lab chuyển chưa gửi hàng' : 'Đang trên đường, gửi lúc ${formatDateTime(dispatched)}'}',
-                        trailing: StatusBadge(trackingLabel(t['trackingType'] as String)),
-                        onTap: () => context.push('/staff/borrow/${t['borrowRequestId']}'),
-                      ),
-                      if (canDispatch)
-                        Padding(
-                          padding: const EdgeInsets.fromLTRB(16, 10, 16, 12),
-                          child: FilledButton(
-                            style: FilledButton.styleFrom(minimumSize: const Size.fromHeight(40)),
-                            onPressed: () => _dispatch(context, ref, t),
-                            child: const Text('Đã gửi hàng'),
-                          ),
-                        ),
-                      if (canReceive)
-                        Padding(
-                          padding: const EdgeInsets.fromLTRB(16, 10, 16, 12),
-                          child: FilledButton(
-                            style: FilledButton.styleFrom(minimumSize: const Size.fromHeight(40)),
-                            onPressed: () => _receive(context, ref, t),
-                            child: const Text('Nhập kho'),
-                          ),
-                        ),
-                      if (!canReceive && !canDispatch)
-                        Padding(
-                          padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
-                          child: Text('Đang chờ lab nhận xác nhận', style: AppText.subhead()),
-                        ),
-                    ],
-                  );
-                },
-              ),
       ),
     );
   }

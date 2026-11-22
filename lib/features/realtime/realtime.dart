@@ -177,7 +177,6 @@ class RealtimeService with WidgetsBindingObserver {
     _ref.invalidate(myBorrowsProvider);
     _ref.invalidate(activeBorrowsProvider);
     _ref.invalidate(staffQueueProvider);
-    _ref.invalidate(transfersProvider);
     _ref.invalidate(lecturerOverdueProvider);
     _ref.invalidate(borrowSummaryProvider);
     _ref.invalidate(topComponentsProvider);
