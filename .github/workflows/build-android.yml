@@ -1,0 +1,46 @@
+name: Build Android APK
+
+on:
+  workflow_dispatch:
+    inputs:
+      api_base_url:
+        description: "API base URL the app calls (e.g. https://smartlab-production-ea45.up.railway.app)"
+        required: true
+        default: "https://smartlab-production-ea45.up.railway.app"
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          flutter-version: 3.47.9
+          cache: true
+
+      - name: Install packages
+        run: flutter pub get
+
+      # Release build signed with the debug key (see android/app/build.gradle.kts),
+      # so it installs directly on a phone but cannot go to the Play Store.
+      - name: Build APK
+        env:
+          API_BASE_URL: ${{ inputs.api_base_url }}
+        run: flutter build apk --release --dart-define=API_BASE_URL="$API_BASE_URL"
+
+      - name: Rename APK
+        run: cp build/app/outputs/flutter-apk/app-release.apk SmartLabKit.apk
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: SmartLabKit-apk
+          path: SmartLabKit.apk
+          retention-days: 14
