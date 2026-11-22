@@ -638,9 +638,8 @@ final classStudentsProvider = FutureProvider.autoDispose.family<List<Json>, Stri
   return ref.watch(apiProvider).getList('/api/classes/$classId/students', (j) => j);
 });
 
-/// "Students" section of a class page: count, students without a team, search, and either one block per team
-/// (team row with its project, then its members) or one row per student. Tapping a student opens their team
-/// or emails them.
+/// "Students" section of a class page: count, students without a team, search, and either one row per team
+/// (tap to see its members) or one row per student. Tapping a student opens their team or emails them.
 class ClassRoster extends ConsumerStatefulWidget {
   const ClassRoster({super.key, required this.classId});
 
@@ -673,7 +672,7 @@ class _ClassRosterState extends ConsumerState<ClassRoster> {
     if (!ok && mounted) showMessage(context, 'Không mở được ứng dụng email', error: true);
   }
 
-  Widget _studentRow(Json s, {bool showTeam = true}) => GroupedRow(
+  Widget _studentRow(Json s) => GroupedRow(
         leading: Opacity(
           opacity: s['status'] == 'Studying' ? 1 : 0.4,
           child: Avatar(name: s['fullName'] as String, url: s['avatarUrl'] as String?, radius: 18),
@@ -681,10 +680,7 @@ class _ClassRosterState extends ConsumerState<ClassRoster> {
         title: s['fullName'] as String,
         subtitle: [
           s['studentCode'],
-          if (showTeam && s['teamName'] != null)
-            '${s['teamName']}${s['isTeamLeader'] == true ? ' (leader)' : ''}'
-          else if (!showTeam && s['isTeamLeader'] == true)
-            'Trưởng nhóm',
+          if (s['teamName'] != null) '${s['teamName']}${s['isTeamLeader'] == true ? ' (leader)' : ''}',
         ].join(' · '),
         trailing: s['status'] != 'Studying'
             ? StatusBadge(s['status'] as String)
@@ -694,38 +690,36 @@ class _ClassRosterState extends ConsumerState<ClassRoster> {
         onTap: () => _actions(s),
       );
 
-  /// One block per team, by name: the team (with its project when there is one), then its members, leader
-  /// first. Students without a team come last.
+  /// One row per team, by name, with its member count and project; tapping it opens the team, where its
+  /// members are listed. A search for a student keeps that student's team. Students without a team come last.
   List<Widget> _teamBlocks(List<Json> all, List<Json> shown) {
     final projects = ref.watch(classProjectsProvider(widget.classId)).value ?? const <Project>[];
     final teamIds = <String, String>{
       for (final s in all)
         if (s['teamId'] != null) s['teamId'] as String: s['teamName'] as String? ?? 'Nhóm',
     };
-    final order = teamIds.keys.toList()
+    final order = teamIds.keys.where((id) => shown.any((s) => s['teamId'] == id)).toList()
       ..sort((a, b) => teamIds[a]!.toLowerCase().compareTo(teamIds[b]!.toLowerCase()));
     final blocks = <Widget>[];
-    for (final id in order) {
-      final members = all.where((s) => s['teamId'] == id).toList()
-        ..sort((a, b) => (b['isTeamLeader'] == true ? 1 : 0).compareTo(a['isTeamLeader'] == true ? 1 : 0));
-      final visible = members.where(shown.contains).toList();
-      if (visible.isEmpty) continue;
-      final project = projects.where((p) => p.teamId == id).firstOrNull;
-      blocks.add(const SizedBox(height: 12));
+    if (order.isNotEmpty) {
       blocks.add(GroupedSection(
         dividerIndent: 64,
         children: [
-          GroupedRow(
-            leading: const SettingsIcon(CupertinoIcons.person_3_fill, AppColors.indigo),
-            title: teamIds[id]!,
-            subtitle: [
-              '${members.length} thành viên',
-              project == null ? 'Chưa có đề tài' : project.title,
-            ].join(' · '),
-            trailing: project == null ? null : StatusBadge(project.status),
-            onTap: () => context.push('/teams/$id'),
-          ),
-          for (final s in visible) _studentRow(s, showTeam: false),
+          for (final id in order)
+            Builder(builder: (context) {
+              final count = all.where((s) => s['teamId'] == id).length;
+              final project = projects.where((p) => p.teamId == id).firstOrNull;
+              return GroupedRow(
+                leading: const SettingsIcon(CupertinoIcons.person_3_fill, AppColors.indigo),
+                title: teamIds[id]!,
+                subtitle: [
+                  '$count thành viên',
+                  project == null ? 'Chưa có đề tài' : project.title,
+                ].join(' · '),
+                trailing: project == null ? null : StatusBadge(project.status),
+                onTap: () => context.push('/teams/$id'),
+              );
+            }),
         ],
       ));
     }
