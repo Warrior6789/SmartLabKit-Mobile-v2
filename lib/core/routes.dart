@@ -8,6 +8,7 @@ import '../features/inventory/audit_screens.dart';
 import '../features/inventory/receipt_screens.dart';
 import '../features/inventory/stock_report_screens.dart';
 import '../features/issues/issue_screens.dart';
+import '../features/issues/record_issue_screen.dart';
 import '../features/lecturer/lecturer_screens.dart';
 import '../features/projects/project_screens.dart';
 import '../features/reports/issue_report_screen.dart';

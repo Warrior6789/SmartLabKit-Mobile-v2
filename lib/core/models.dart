@@ -295,6 +295,8 @@ class IssueReport {
   String? get componentName => json['componentName'] as String?;
   String? get componentCode => json['componentCode'] as String?;
   String? get roomCode => json['roomCode'] as String?;
+  String? get borrowRequestCode => json['borrowRequestCode'] as String?;
+  String? get requesterName => json['requesterFullName'] as String?;
   String? get reportedByName => (json['reportedBy'] as Json?)?['fullName'] as String?;
   String? get resolvedByName => (json['resolvedBy'] as Json?)?['fullName'] as String?;
   Json? get item => json['item'] as Json?;

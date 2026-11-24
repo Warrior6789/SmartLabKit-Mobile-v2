@@ -508,6 +508,9 @@ class _ReturnScreenState extends ConsumerState<ReturnScreen> {
   /// Condition per per-unit line; '' = not returned now.
   final _conditions = <String, String>{};
 
+  /// Own photo of each damaged line, kept in its issue report.
+  final _damagePhotos = <String, HandoverPhoto>{};
+
   /// Returned quantity per consumable line; absent = not returned now.
   final _quantities = <String, int>{};
   Json? _cabinet;
@@ -570,6 +573,11 @@ class _ReturnScreenState extends ConsumerState<ReturnScreen> {
     if (photo != null) setState(() => _photo = photo);
   }
 
+  Future<void> _takeDamagePhoto(BorrowItem item) async {
+    final photo = await takeHandoverPhoto(context, ref, requestId: r.id, photoType: 'Return');
+    if (photo != null && mounted) setState(() => _damagePhotos[item.id] = photo);
+  }
+
   Future<void> _submit() async {
     if (_photo == null) return showMessage(context, 'Chụp ảnh đồ trả trước', error: true);
     final lines = <Json>[];
@@ -579,7 +587,15 @@ class _ReturnScreenState extends ConsumerState<ReturnScreen> {
           lines.add({'borrowItemId': item.id, 'returnedQuantity': _quantities[item.id]});
         }
       } else if ((_conditions[item.id] ?? '').isNotEmpty) {
-        lines.add({'borrowItemId': item.id, 'condition': _conditions[item.id]});
+        final damaged = _conditions[item.id] == 'Damaged';
+        if (damaged && !_damagePhotos.containsKey(item.id)) {
+          return showMessage(context, 'Chụp ảnh ${item.componentName} bị hỏng trước', error: true);
+        }
+        lines.add({
+          'borrowItemId': item.id,
+          'condition': _conditions[item.id],
+          if (damaged) 'damagePhotoId': _damagePhotos[item.id]!.id,
+        });
       }
     }
     if (lines.isEmpty) return showMessage(context, 'Chọn ít nhất một dòng được trả', error: true);
@@ -672,6 +688,34 @@ class _ReturnScreenState extends ConsumerState<ReturnScreen> {
                 'Damaged': Text('Hư hỏng'),
                 'Lost': Text('Mất'),
               },
+            ),
+          if (!item.isConsumable && _conditions[item.id] == 'Damaged')
+            Padding(
+              padding: const EdgeInsets.only(top: 8),
+              child: Row(children: [
+                if (_damagePhotos[item.id] != null) ...[
+                  ClipRRect(
+                    borderRadius: BorderRadius.circular(8),
+                    child: Image.network(
+                      _damagePhotos[item.id]!.photoUrl,
+                      width: 64,
+                      height: 64,
+                      fit: BoxFit.cover,
+                      errorBuilder: (_, _, _) => const SizedBox.square(dimension: 64, child: Icon(CupertinoIcons.photo)),
+                    ),
+                  ),
+                  const SizedBox(width: 12),
+                ],
+                CupertinoButton(
+                  padding: EdgeInsets.zero,
+                  minimumSize: const Size(44, 36),
+                  onPressed: _saving ? null : () => _takeDamagePhoto(item),
+                  child: Text(
+                    _damagePhotos[item.id] == null ? 'Chụp ảnh hỏng (bắt buộc)' : 'Chụp lại',
+                    style: AppText.subhead(color: AppColors.danger),
+                  ),
+                ),
+              ]),
             ),
           if (item.isConsumable && returned && qty < item.quantity)
             Padding(
