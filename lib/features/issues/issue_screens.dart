@@ -11,7 +11,7 @@ import '../../core/theme.dart';
 import '../../core/widgets/common.dart';
 import '../notifications/notifications_screen.dart';
 
-typedef IssueQuery = ({String? status});
+typedef IssueQuery = ({String? type, String? projectId});
 
 /// First page of issue reports; [PagedList] loads the rest on scroll.
 final issuesProvider = FutureProvider.autoDispose.family<Paged<IssueReport>, IssueQuery>((ref, q) {
@@ -22,7 +22,7 @@ Future<Paged<IssueReport>> _loadIssues(ApiClient api, IssueQuery q, int page) {
   return api.getPaged(
     '/api/issue-reports',
     IssueReport.new,
-    query: {'status': q.status},
+    query: {'issueType': q.type, 'projectId': q.projectId},
     page: page,
     size: kPageSize,
   );
@@ -32,7 +32,7 @@ final issueDetailProvider = FutureProvider.autoDispose.family<IssueReport, Strin
   return IssueReport(await ref.watch(apiProvider).get('/api/issue-reports/$id') as Json);
 });
 
-const issueStatuses = ['Open', 'Confirmed', 'Rejected', 'Cancelled'];
+const issueTypes = ['Damaged', 'Burnt', 'Lost'];
 
 IconData _typeIcon(String type) => switch (type) {
       'Burnt' => CupertinoIcons.flame_fill,
@@ -41,36 +41,41 @@ IconData _typeIcon(String type) => switch (type) {
     };
 
 class IssueListScreen extends ConsumerStatefulWidget {
-  const IssueListScreen({super.key, required this.mine});
+  const IssueListScreen({super.key, this.mine = false, this.readOnly = false});
 
   /// Student: the issues on units their team borrowed (the API limits them). Lab Staff: those of their labs.
   final bool mine;
+
+  /// Inventory manager: every lab's issues, opened as a page and only to look at.
+  final bool readOnly;
 
   @override
   ConsumerState<IssueListScreen> createState() => _IssueListScreenState();
 }
 
 class _IssueListScreenState extends ConsumerState<IssueListScreen> {
-  String? _status;
+  String? _type;
+
+  bool get _pushed => widget.mine || widget.readOnly;
 
   @override
   Widget build(BuildContext context) {
-    final query = (status: _status);
+    final query = (type: _type, projectId: null);
     final value = ref.watch(issuesProvider(query));
     final filters = FilterBar(
-      labels: const ['All', ...issueStatuses],
-      selected: _status ?? 'All',
-      onSelected: (s) => setState(() => _status = s == 'All' ? null : s),
+      labels: const ['All', ...issueTypes],
+      selected: _type ?? 'All',
+      onSelected: (s) => setState(() => _type = s == 'All' ? null : s),
     );
 
     return Scaffold(
-      // Lab Staff tab: filters and bell share the top row. Student: pushed page with a title.
-      appBar: widget.mine ? AppBar(title: const Text('Sự cố thiết bị')) : null,
+      // Lab Staff tab: filters and bell share the top row. Others: pushed page with a title.
+      appBar: _pushed ? AppBar(title: const Text('Sự cố thiết bị')) : null,
       body: SafeArea(
         bottom: false,
         child: Column(
           children: [
-            if (widget.mine)
+            if (_pushed)
               filters
             else
               Padding(
@@ -86,11 +91,7 @@ class _IssueListScreenState extends ConsumerState<IssueListScreen> {
                   if (ref.watch(sessionProvider).user?.can(Permissions.reportView) ?? false)
                     IconButton(
                       tooltip: 'Báo cáo sự cố',
-                      onPressed: () async {
-                        // The report's "Chưa xử lý" tile comes back with 'Open': show the open issues.
-                        final status = await context.push<String>('/reports/issues');
-                        if (status != null && mounted) setState(() => _status = status);
-                      },
+                      onPressed: () => context.push('/reports/issues'),
                       icon: const Icon(CupertinoIcons.chart_pie),
                     ),
                   const NotificationBell(),
@@ -302,6 +303,31 @@ class IssueDetailScreen extends ConsumerWidget {
           );
         },
       ),
+    );
+  }
+}
+
+/// Units of a project's loans that broke, burnt or got lost, for its lecturer. Nothing is shown when there are none.
+class ProjectIssuesSection extends ConsumerWidget {
+  const ProjectIssuesSection({super.key, required this.projectId});
+
+  final String projectId;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final page = ref.watch(issuesProvider((type: null, projectId: projectId))).value;
+    if (page == null || page.items.isEmpty) return const SizedBox.shrink();
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        SectionCaption('Sự cố linh kiện', trailing: Text('${page.totalCount}', style: AppText.footnote())),
+        GroupedSection(
+          dividerIndent: 72,
+          children: [for (final i in page.items) _IssueRow(i, showReporter: false)],
+        ),
+        if (page.totalCount > page.items.length)
+          SectionFooter('Đang hiện ${page.items.length} sự cố mới nhất.'),
+      ],
     );
   }
 }

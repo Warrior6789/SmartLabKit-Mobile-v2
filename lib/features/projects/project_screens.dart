@@ -14,6 +14,7 @@ import '../../core/theme.dart';
 import '../../core/widgets/common.dart';
 import '../borrow/borrow_screens.dart';
 import '../components/components_screens.dart';
+import '../issues/issue_screens.dart';
 import '../lecturer/lecturer_screens.dart';
 import '../teams/team_screens.dart';
 
@@ -316,6 +317,7 @@ class ProjectDetailScreen extends ConsumerWidget {
                   ],
                 ),
               ],
+              if (isLecturer && p.borrowRequests.isNotEmpty) ProjectIssuesSection(projectId: p.id),
               if (p.status == 'Approved') ...[
                 SectionCaption(
                   'Sản phẩm cuối',

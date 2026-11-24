@@ -1119,10 +1119,7 @@ class UnitDetailScreen extends ConsumerWidget {
           final available = u['status'] == 'Available';
           final enabled = canManage && available;
           final canMove = (canManage || user.can('BORROW_ISSUE')) && available;
-          // Lab staff record a lent unit too; an inventory manager only reports units in a cabinet.
-          final canReport = user.hasRole(Roles.labStaff)
-              ? available || u['status'] == 'Borrowed'
-              : user.hasRole(Roles.inventoryManager) && available;
+          final canReport = user.hasRole(Roles.labStaff) && (available || u['status'] == 'Borrowed');
           return ListView(
             padding: const EdgeInsets.fromLTRB(16, 4, 16, 32),
             children: [
@@ -1158,7 +1155,7 @@ class UnitDetailScreen extends ConsumerWidget {
                   if (canReport)
                     GroupedRow(
                       leading: const SettingsIcon(CupertinoIcons.exclamationmark_triangle_fill, AppColors.warning),
-                      title: user.hasRole(Roles.labStaff) ? 'Ghi nhận hỏng, cháy hoặc mất' : 'Báo hỏng, cháy hoặc mất',
+                      title: 'Ghi nhận hỏng, cháy hoặc mất',
                       onTap: () async {
                         await context.push('/issues/new', extra: u['itemCode']);
                         ref.invalidate(unitProvider(id));

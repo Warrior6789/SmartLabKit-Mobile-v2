@@ -2,7 +2,6 @@ import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import '../../core/auth/current_user.dart';
 import '../../core/auth/session.dart';
 import '../../core/models.dart';
 import '../../core/theme.dart';
@@ -86,7 +85,6 @@ class _IssueReportScreenState extends ConsumerState<IssueReportScreen> {
     final open = byStatus.where((g) => g['key'] == 'Open').fold<int>(0, (sum, g) => sum + (g['count'] as int));
     final from = DateTime.tryParse('${s['fromDate']}');
     final to = DateTime.tryParse('${s['toDate']}');
-    final labStaff = ref.watch(sessionProvider).user?.area == AppArea.labStaff;
 
     List<({String name, double value})> parts(List<Json> groups) => [
           for (final g in groups) (name: viLabel('${g['key']}'), value: (g['count'] as int).toDouble()),
@@ -109,8 +107,6 @@ class _IssueReportScreenState extends ConsumerState<IssueReportScreen> {
               '$open',
               CupertinoIcons.clock_fill,
               open > 0 ? AppColors.danger : AppColors.success,
-              // Lab Staff open this report from their Issues tab: go back to it, filtered to the open ones.
-              onTap: labStaff ? () => closePage(context, 'Open') : null,
             ),
           ),
         ]),
@@ -156,13 +152,12 @@ class _IssueReportScreenState extends ConsumerState<IssueReportScreen> {
 }
 
 class _Tile extends StatelessWidget {
-  const _Tile(this.label, this.value, this.icon, this.color, {this.onTap});
+  const _Tile(this.label, this.value, this.icon, this.color);
 
   final String label;
   final String value;
   final IconData icon;
   final Color color;
-  final VoidCallback? onTap;
 
   @override
   Widget build(BuildContext context) {
@@ -170,7 +165,7 @@ class _Tile extends StatelessWidget {
       color: Colors.white,
       borderRadius: BorderRadius.circular(AppRadius.md),
       clipBehavior: Clip.antiAlias,
-      child: InkWell(onTap: onTap, child: _content()),
+      child: _content(),
     );
   }
 
@@ -180,11 +175,7 @@ class _Tile extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Row(children: [
-            SettingsIcon(icon, color, size: 28),
-            const Spacer(),
-            if (onTap != null) const Icon(CupertinoIcons.chevron_right, size: 16, color: AppColors.neutral),
-          ]),
+          SettingsIcon(icon, color, size: 28),
           const SizedBox(height: 10),
           FittedBox(
             fit: BoxFit.scaleDown,

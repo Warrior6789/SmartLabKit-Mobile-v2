@@ -178,7 +178,13 @@ class InventoryHomeScreen extends ConsumerWidget {
                           onTap: () => context.push('/inventory/reports'),
                         ),
                         GroupedRow(
-                          leading: const SettingsIcon(CupertinoIcons.exclamationmark_triangle_fill, AppColors.warning),
+                          leading: const SettingsIcon(CupertinoIcons.exclamationmark_triangle_fill, AppColors.danger),
+                          title: 'Sự cố thiết bị',
+                          subtitle: 'Thiết bị hỏng, cháy, mất do nhân viên lab ghi nhận',
+                          onTap: () => context.push('/issues/all'),
+                        ),
+                        GroupedRow(
+                          leading: const SettingsIcon(CupertinoIcons.chart_pie_fill, AppColors.warning),
                           title: 'Báo cáo sự cố',
                           subtitle: 'Số sự cố, loại, thời gian xử lý',
                           onTap: () => context.push('/reports/issues'),
