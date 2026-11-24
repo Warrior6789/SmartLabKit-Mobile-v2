@@ -290,6 +290,9 @@ class BorrowRequest {
   String? get projectTitle => json['projectTitle'] as String?;
   String get roomCode => json['roomCode'] as String;
   String get roomName => json['roomName'] as String;
+
+  /// "LAB-01 · Lab IoT & Cảm biến".
+  String get labLabel => '$roomCode · $roomName';
   DateTime get requestDate => parseDate(json['requestDate'])!;
   DateTime? get approvedAt => parseDate(json['approvedAt']);
   DateTime? get borrowDate => parseDate(json['borrowDate']);

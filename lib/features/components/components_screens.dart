@@ -515,7 +515,7 @@ class ComponentDetailScreen extends ConsumerWidget {
           // The API lists stock per cabinet; people think in labs.
           final perLab = <String, int>{};
           for (final s in stocks) {
-            final lab = s['roomName'] as String;
+            final lab = '${s['roomCode']} · ${s['roomName']}';
             perLab[lab] = (perLab[lab] ?? 0) + (s['availableQuantity'] as int);
           }
           final borrowable = c['borrowableQuantity'] as int? ?? perLab.values.fold<int>(0, (sum, n) => sum + n);

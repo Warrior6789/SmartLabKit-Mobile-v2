@@ -147,7 +147,7 @@ class StudentHomeScreen extends ConsumerWidget {
                       color: AppColors.danger,
                       icon: CupertinoIcons.exclamationmark_triangle_fill,
                       title: 'Quá hạn · #${r.requestCode}',
-                      text: 'Hạn ${formatDate(r.dueDate)}. Hãy trả đồ tại ${r.roomName}.',
+                      text: 'Hạn ${formatDate(r.dueDate)}. Hãy trả đồ tại ${r.labLabel}.',
                       onTap: () => context.push('/borrow/${r.id}'),
                     ),
                   if (invitations.isNotEmpty)
@@ -673,7 +673,7 @@ class _BorrowWidget extends StatelessWidget {
                     ),
                     const SizedBox(height: 1),
                     Text(
-                      '${r.itemCount} món · ${r.roomName}',
+                      '${r.itemCount} món · ${r.roomCode}',
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: AppText.footnote(),
@@ -693,7 +693,7 @@ class _BorrowWidget extends StatelessWidget {
                 const SizedBox(width: 6),
                 Expanded(
                   child: Text(
-                    'Sẵn sàng nhận tại ${r.roomName}',
+                    'Sẵn sàng nhận tại ${r.labLabel}',
                     style: AppText.footnote(color: AppColors.label, weight: FontWeight.w500),
                   ),
                 ),

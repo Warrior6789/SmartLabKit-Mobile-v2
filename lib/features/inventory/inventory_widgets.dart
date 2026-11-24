@@ -144,7 +144,7 @@ Future<Json?> pickRoomCabinet(BuildContext context, WidgetRef ref, {String title
   final room = await pickOption<Json>(
     context,
     title: 'Chọn lab',
-    options: [for (final r in rooms) SheetOption('${r['roomName']} (${r['roomCode']})', r)],
+    options: [for (final r in rooms) SheetOption('${r['roomCode']} · ${r['roomName']}', r)],
   );
   if (room == null || !context.mounted) return null;
   return pickCabinet(context, room['roomId'] as String, title: title);

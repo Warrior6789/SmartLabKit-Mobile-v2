@@ -258,7 +258,7 @@ class BorrowDetailScreen extends ConsumerWidget {
                 children: [
                   if (!isStudent) ValueRow('Sinh viên', [r.studentCode, r.classCode].whereType<String>().join(' · ')),
                   // The lab is chosen again when the request is approved.
-                  ValueRow('Lab nhận đồ', r.status == 'Pending' ? 'Xác định khi được duyệt' : r.roomName),
+                  ValueRow('Lab nhận đồ', r.status == 'Pending' ? 'Xác định khi được duyệt' : r.labLabel),
                   ValueRow('Ngày gửi đơn', formatDate(r.requestDate)),
                   if (handedOver != null) ValueRow('Ngày nhận đồ', formatDateTime(handedOver)),
                   ValueRow('Hạn trả', formatDate(r.dueDate), color: overdue ? AppColors.danger : null),
@@ -282,7 +282,7 @@ class BorrowDetailScreen extends ConsumerWidget {
                 ],
               ),
               if (isStudent && r.isActiveLoan)
-                SectionFooter('Thiết bị hỏng hoặc mất? Mang tới ${r.roomName} (mất thì báo nhân viên lab) để được ghi nhận.')
+                SectionFooter('Thiết bị hỏng hoặc mất? Mang tới ${r.labLabel} (mất thì báo nhân viên lab) để được ghi nhận.')
               else if (staffActions != null && r.isActiveLoan)
                 const SectionFooter('Bấm ⚠ cạnh thiết bị để ghi nhận hỏng, cháy hoặc mất và đổi thiết bị khác.'),
               if (purpose.isNotEmpty) ...[
