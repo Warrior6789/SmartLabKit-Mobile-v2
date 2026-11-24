@@ -143,6 +143,9 @@ class ApiClient {
     }
     var message = body['message']?.toString();
     if (message == null || message.isEmpty) message = 'Có lỗi xảy ra';
+    // The server's generic validation message says nothing; the first field error does.
+    final details = errors.values.expand((m) => m);
+    if (message == 'Dữ liệu không hợp lệ' && details.isNotEmpty) message = details.first;
     return ApiException(message, statusCode: statusCode, errors: errors);
   }
 }

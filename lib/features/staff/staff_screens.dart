@@ -757,7 +757,7 @@ class _ReturnScreenState extends ConsumerState<ReturnScreen> {
           else
             GroupedSection(children: [for (final item in _lines) _line(item)]),
           const SectionFooter(
-            'Thiết bị hỏng sẽ bị loại bỏ, thiết bị mất được đánh dấu mất. Vật tư không trả được tính là đã dùng hết.',
+            'Thiết bị hỏng sẽ bị loại bỏ, thiết bị mất được đánh dấu mất. Vật tư đã bật "Đã trả" mà thiếu thì phần thiếu tính là đã dùng.',
           ),
           if (_quantities.values.any((q) => q > 0)) ...[
             const SectionCaption('Tủ cất vật tư trả về'),

@@ -337,7 +337,7 @@ class PhotoResultCard extends StatelessWidget {
           Image.network(photo.photoUrl, height: 180, fit: BoxFit.cover),
           GroupedRow(
             title: photo.photoType == 'Issue' ? 'Ảnh giao đồ' : 'Ảnh nhận trả',
-            subtitle: photo.aiDetail,
+            subtitle: photo.aiSummary,
             trailing: photo.aiResult == null ? null : StatusBadge(photo.aiResult!),
           ),
           if (onRetake != null) ...[

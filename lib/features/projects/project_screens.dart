@@ -65,10 +65,10 @@ class ProjectDetailScreen extends ConsumerWidget {
     if (sent == true) _refresh(ref);
   }
 
-  Future<void> _approveProject(BuildContext context, WidgetRef ref) async {
+  Future<void> _approveProject(BuildContext context, WidgetRef ref, {required bool extra}) async {
     final comment = await askText(
       context,
-      title: 'Duyệt đề tài',
+      title: extra ? 'Duyệt đơn mượn thêm' : 'Duyệt đề tài',
       label: 'Nhận xét (không bắt buộc)',
       required: false,
       confirm: 'Duyệt',
@@ -78,16 +78,28 @@ class ProjectDetailScreen extends ConsumerWidget {
       context,
       ref,
       '/api/projects/$id/approve',
-      'Đã duyệt project',
+      extra ? 'Đã duyệt đơn mượn thêm' : 'Đã duyệt project',
       body: {'comment': comment.isEmpty ? null : comment},
       leave: true,
     );
   }
 
-  Future<void> _rejectProject(BuildContext context, WidgetRef ref) async {
-    final reason = await askText(context, title: 'Từ chối đề tài', label: 'Lý do', confirm: 'Từ chối');
+  Future<void> _rejectProject(BuildContext context, WidgetRef ref, {required bool extra}) async {
+    final reason = await askText(
+      context,
+      title: extra ? 'Từ chối đơn mượn thêm' : 'Từ chối đề tài',
+      label: 'Lý do',
+      confirm: 'Từ chối',
+    );
     if (reason == null || !context.mounted) return;
-    await _post(context, ref, '/api/projects/$id/reject', 'Đã từ chối project', body: {'reason': reason}, leave: true);
+    await _post(
+      context,
+      ref,
+      '/api/projects/$id/reject',
+      extra ? 'Đã từ chối đơn mượn thêm' : 'Đã từ chối project',
+      body: {'reason': reason},
+      leave: true,
+    );
   }
 
   Future<void> _approveFinal(BuildContext context, WidgetRef ref) async {
@@ -206,12 +218,12 @@ class ProjectDetailScreen extends ConsumerWidget {
               foregroundColor: AppColors.danger,
               backgroundColor: AppColors.danger.withValues(alpha: 0.1),
             ),
-            onPressed: () => _rejectProject(context, ref),
+            onPressed: () => _rejectProject(context, ref, extra: p.status == 'Approved'),
             child: const Text('Từ chối'),
           ),
           FilledButton(
             style: FilledButton.styleFrom(backgroundColor: AppColors.success),
-            onPressed: () => _approveProject(context, ref),
+            onPressed: () => _approveProject(context, ref, extra: p.status == 'Approved'),
             child: const Text('Duyệt'),
           ),
         ]);
@@ -950,7 +962,7 @@ class _ProjectFormScreenState extends ConsumerState<ProjectFormScreen> {
                       child: Text(
                         editing
                             ? 'Thay đổi ở trạng thái Nháp cho đến khi gửi.'
-                            : 'Đã lưu nháp. Trưởng nhóm sẽ gửi sau.',
+                            : 'Bấm Lưu để giữ bản nháp. Trưởng nhóm gửi duyệt sau.',
                         style: AppText.footnote(),
                       ),
                     ),

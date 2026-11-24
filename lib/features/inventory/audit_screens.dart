@@ -12,12 +12,16 @@ import '../../core/widgets/common.dart';
 import '../notifications/notifications_screen.dart';
 import 'inventory_widgets.dart';
 
-const _statusFilters = {'All': null, 'In progress': 'InProgress', 'Completed': 'Completed'};
+const _statusFilters = {'All': null, 'In progress': 'InProgress', 'To approve': 'Submitted', 'Completed': 'Completed'};
 
 /// Same limit as the server (AdjustConsumableStockRequestValidator.MaxQuantity).
 const _maxCount = 1000000;
 
-String _statusLabel(String status) => status == 'InProgress' ? 'In progress' : status;
+String _statusLabel(String status) => switch (status) {
+      'InProgress' => 'In progress',
+      'Submitted' => 'To approve',
+      _ => status,
+    };
 
 /// Cabinet audits, first page; [PagedList] loads the rest on scroll.
 final auditsProvider = FutureProvider.autoDispose.family<Paged<Json>, String?>((ref, status) {
@@ -137,7 +141,7 @@ class _AuditsScreenState extends ConsumerState<AuditsScreen> {
   }
 }
 
-/// One audit: the count sheet while it is in progress, the recorded differences once completed.
+/// One audit: the count sheet while it is in progress, then the count waiting for approval, then the recorded differences.
 class AuditDetailScreen extends ConsumerWidget {
   const AuditDetailScreen({super.key, required this.id});
 
@@ -232,15 +236,20 @@ class _CountSheetState extends ConsumerState<_CountSheet> {
     final changed = _changed;
     final summary = changed.isEmpty && _missing.isEmpty
         ? 'Không có chênh lệch nào so với hệ thống.'
-        : '${changed.length} vật tư sẽ được chỉnh tồn kho và ${_missing.length} thiết bị sẽ bị đánh dấu mất.';
-    if (!await confirmAction(context, 'Hoàn tất kiểm kê? $summary Không thể hoàn tác.', confirm: 'Hoàn tất')) return;
+        : '${changed.length} vật tư lệch số và ${_missing.length} thiết bị không thấy.';
+    final sure = await confirmAction(
+      context,
+      'Gửi kết quả kiểm kê? $summary Tồn kho chỉ thay đổi sau khi quản lý kho khác duyệt.',
+      confirm: 'Gửi',
+    );
+    if (!sure || !mounted) return;
 
     setState(() {
       _busy = true;
       _error = null;
     });
     try {
-      final result = await ref.read(apiProvider).post('/api/inventory-audits/$_id/complete', body: {
+      await ref.read(apiProvider).post('/api/inventory-audits/$_id/submit', body: {
         'consumables': [
           for (final c in changed) {'componentId': c.line['componentId'], 'countedQuantity': c.counted},
         ],
@@ -248,10 +257,7 @@ class _CountSheetState extends ConsumerState<_CountSheet> {
         'note': _note.text.trim(),
       });
       if (!mounted) return;
-      final shortages = parseList((result as Json)['reservationShortages'], (j) => j);
-      if (shortages.isNotEmpty) await _showShortages(shortages);
-      if (!mounted) return;
-      showMessage(context, 'Đã hoàn tất kiểm kê');
+      showMessage(context, 'Đã gửi kết quả, chờ quản lý kho duyệt');
       _invalidate();
     } on ApiException catch (e) {
       if (mounted) setState(() => _error = e);
@@ -259,24 +265,6 @@ class _CountSheetState extends ConsumerState<_CountSheet> {
       if (mounted) setState(() => _busy = false);
     }
   }
-
-  /// Stock fell below what approved borrow requests have reserved: someone must act on those requests.
-  Future<void> _showShortages(List<Json> shortages) => showCupertinoDialog<void>(
-        context: context,
-        builder: (dialog) => CupertinoAlertDialog(
-          title: const Text('Không đủ hàng cho đơn đã duyệt'),
-          content: Text(
-            [
-              for (final s in shortages)
-                '${s['componentName']} (${s['roomCode']}): còn ${s['inStock']}, đã giữ ${s['reserved']}. '
-                    'Đơn: ${(s['requestCodes'] as List).join(', ')}',
-            ].join('\n'),
-          ),
-          actions: [
-            CupertinoDialogAction(isDefaultAction: true, onPressed: () => Navigator.pop(dialog), child: const Text('OK')),
-          ],
-        ),
-      );
 
   Future<void> _cancel() async {
     if (!await confirmAction(context, 'Hủy phiên kiểm kê này? Số đã đếm sẽ không được lưu.', confirm: 'Hủy phiên')) return;
@@ -324,12 +312,12 @@ class _CountSheetState extends ConsumerState<_CountSheet> {
                 if (consumables.isNotEmpty) ...[
                   const SectionCaption('Vật tư tiêu hao'),
                   GroupedSection(children: [for (final l in consumables) _countRow(l)]),
-                  const SectionFooter('Nhập số thực tế trong tủ. Số khác hệ thống sẽ được chỉnh tồn kho.'),
+                  const SectionFooter('Nhập số thực tế trong tủ. Tồn kho chỉ được chỉnh sau khi kết quả được duyệt.'),
                 ],
                 if (units.isNotEmpty) ...[
                   SectionCaption('Thiết bị (tìm thấy ${units.length - _missing.length}/${units.length})'),
                   GroupedSection(children: [for (final u in units) _unitRow(u)]),
-                  const SectionFooter('Tắt thiết bị không có trong tủ. Thiết bị sẽ bị đánh dấu mất khi hoàn tất.'),
+                  const SectionFooter('Tắt thiết bị không có trong tủ. Thiết bị chỉ bị đánh dấu mất sau khi kết quả được duyệt.'),
                 ],
                 LabeledField('Ghi chú', _note, hint: 'Không bắt buộc', maxLines: 2),
                 ErrorBanner(_error),
@@ -340,7 +328,7 @@ class _CountSheetState extends ConsumerState<_CountSheet> {
             OutlinedButton(onPressed: _busy ? null : _cancel, child: const Text('Hủy kiểm kê')),
             FilledButton(
               onPressed: _busy ? null : _complete,
-              child: _busy ? const CupertinoActivityIndicator() : const Text('Hoàn tất'),
+              child: _busy ? const CupertinoActivityIndicator() : const Text('Gửi kết quả'),
             ),
           ]),
         ],
@@ -389,15 +377,36 @@ class _CountSheetState extends ConsumerState<_CountSheet> {
   }
 }
 
-/// A completed audit and the stock changes it recorded.
+/// A submitted audit and what it found, or a completed audit and the stock changes it recorded.
 class _AuditResult extends StatelessWidget {
   const _AuditResult(this.audit);
 
   final Json audit;
 
+  /// The count waiting for approval, in the shape of the differences recorded later.
+  List<Json> _submittedDifferences() => [
+        for (final c in parseList(audit['submittedCounts'], (j) => j))
+          if (c['difference'] != 0)
+            {
+              'componentName': c['componentName'],
+              'componentCode': c['componentCode'],
+              'quantityChange': c['difference'],
+              'reason': 'hệ thống ${c['systemQuantity']}, đếm được ${c['countedQuantity']}',
+            },
+        for (final i in parseList(audit['missingItems'], (j) => j))
+          {
+            'componentName': i['componentName'],
+            'componentCode': i['itemCode'],
+            'serialNumber': i['serialNumber'],
+            'quantityChange': -1,
+            'reason': 'không thấy',
+          },
+      ];
+
   @override
   Widget build(BuildContext context) {
-    final differences = parseList(audit['differences'], (j) => j);
+    final waiting = audit['status'] == 'Submitted';
+    final differences = waiting ? _submittedDifferences() : parseList(audit['differences'], (j) => j);
     final note = audit['note'] as String?;
     return ListView(
       padding: const EdgeInsets.fromLTRB(16, 4, 16, 32),
@@ -409,6 +418,7 @@ class _AuditResult extends StatelessWidget {
           ValueRow('Trạng thái', viLabel(_statusLabel(audit['status'] as String))),
           if (note != null && note.isNotEmpty) ValueRow('Ghi chú', note),
         ]),
+        if (waiting) const SectionFooter('Chờ quản lý kho khác duyệt. Tồn kho chưa thay đổi.'),
         SectionCaption('Chênh lệch (${differences.length})'),
         GroupedSection(
           children: [

@@ -139,7 +139,7 @@ class LecturerHomeScreen extends ConsumerWidget {
                           () => context.push('/lecturer/reports')),
                     ]),
                     SectionCaption(
-                      'Đang chờ duyệt',
+                      'Đề tài chờ duyệt',
                       trailing: CupertinoButton(
                         padding: EdgeInsets.zero,
                         minimumSize: Size.zero,
@@ -150,7 +150,7 @@ class LecturerHomeScreen extends ConsumerWidget {
                     if (pending == null)
                       const Padding(padding: EdgeInsets.all(24), child: CupertinoActivityIndicator())
                     else if (pending.items.isEmpty)
-                      _emptySection('Không có gì đang chờ bạn.')
+                      _emptySection('Không có đề tài chờ duyệt.')
                     else
                       GroupedSection(
                         dividerIndent: 58,
@@ -318,7 +318,7 @@ class LecturerClassDetailScreen extends ConsumerWidget {
               const SizedBox(width: 10),
               Expanded(
                 child: _ClassStat(
-                  'No team',
+                  'Chưa có nhóm',
                   noTeam == null ? '…' : '$noTeam',
                   (noTeam ?? 0) > 0 ? AppColors.warning : AppColors.success,
                 ),
@@ -680,7 +680,7 @@ class _ClassRosterState extends ConsumerState<ClassRoster> {
         title: s['fullName'] as String,
         subtitle: [
           s['studentCode'],
-          if (s['teamName'] != null) '${s['teamName']}${s['isTeamLeader'] == true ? ' (leader)' : ''}',
+          if (s['teamName'] != null) '${s['teamName']}${s['isTeamLeader'] == true ? ' (trưởng nhóm)' : ''}',
         ].join(' · '),
         trailing: s['status'] != 'Studying'
             ? StatusBadge(s['status'] as String)

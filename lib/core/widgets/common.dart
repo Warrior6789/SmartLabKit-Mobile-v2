@@ -68,6 +68,7 @@ const _viLabels = {
   'Borrowing': 'Đang mượn', 'Overdue': 'Quá hạn', 'Returned': 'Đã trả', 'Cancelled': 'Đã hủy', 'Rejected': 'Từ chối',
   'Draft': 'Nháp', 'Submitted': 'Đã gửi', 'Final': 'Bài cuối', 'Accepted': 'Chấp nhận', 'Confirmed': 'Đã xác nhận',
   'Open': 'Đang mở', 'Available': 'Sẵn có', 'Good': 'Tốt', 'Match': 'Khớp', 'Mismatch': 'Không khớp',
+  'Unreadable': 'Không đọc được',
   'Completed': 'Hoàn tất', 'In progress': 'Đang kiểm', 'Issued': 'Đã giao', 'Borrowed': 'Đang mượn', 'Damaged': 'Hư hỏng',
   'Burnt': 'Cháy', 'Lost': 'Mất', 'Retired': 'Đã loại bỏ', 'To approve': 'Chờ duyệt', 'Final review': 'Chấm bài cuối',
   'Low stock': 'Tồn thấp', 'No photo': 'Chưa có ảnh', 'No team': 'Chưa có nhóm', 'Leader': 'Trưởng nhóm', 'Inactive': 'Ngừng dùng',
@@ -78,11 +79,12 @@ const _viLabels = {
 String viLabel(String value) {
   final counted = RegExp(r'^(.*) \((\d+)\)$').firstMatch(value);
   if (counted != null) return '${viLabel(counted[1]!)} (${counted[2]})';
+  if (_viLabels.containsKey(value)) return _viLabels[value]!;
   if (value.startsWith('Last ')) return '${viLabel(value.substring(5))} qua';
   if (value.startsWith('Next ')) return '${viLabel(value.substring(5))} tới';
   if (value == 'Final Returned') return 'Bài cuối: bị trả lại';
   if (value.startsWith('Final ')) return 'Bài cuối: ${viLabel(value.substring(6)).toLowerCase()}';
-  return _viLabels[value] ?? value;
+  return value;
 }
 
 class StatusBadge extends StatelessWidget {
@@ -108,6 +110,8 @@ class StatusBadge extends StatelessWidget {
       case 'Open':
       case 'Ready':
       case 'In progress':
+      case 'To approve':
+      case 'Unreadable':
         return AppColors.warning;
       case 'Borrowing':
       case 'Issued':

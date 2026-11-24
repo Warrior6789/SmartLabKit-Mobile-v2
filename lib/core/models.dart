@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'widgets/common.dart';
 
 typedef Json = Map<String, dynamic>;
@@ -227,7 +229,28 @@ class HandoverPhoto {
   String get photoType => json['photoType'] as String;
   String get photoUrl => json['photoUrl'] as String;
   String? get aiResult => json['aiResult'] as String?;
-  String? get aiDetail => json['aiDetail'] as String?;
+
+  /// What the AI read on the student card, in words; null when the photo was not checked.
+  String? get aiSummary {
+    final raw = json['aiDetail'] as String?;
+    if (raw == null || raw.isEmpty) return null;
+    final Object? detail;
+    try {
+      detail = jsonDecode(raw);
+    } on FormatException {
+      return null;
+    }
+    if (detail is! Map<String, dynamic>) return null;
+    if (detail['aiAvailable'] != true) return 'AI chưa đọc được ảnh, hãy tự đối chiếu thẻ';
+    if (detail['isStudentCard'] != true) return 'AI không thấy thẻ sinh viên trong ảnh';
+    final read = [detail['fullName'], detail['studentCode']].whereType<String>().where((v) => v.isNotEmpty).join(' · ');
+    final expected = detail['expectedStudentCode'] as String?;
+    return [
+      read.isEmpty ? 'AI không đọc được tên và MSSV' : 'AI đọc: $read',
+      if (aiResult != 'Match' && expected != null && expected.isNotEmpty) 'MSSV của đơn: $expected',
+    ].join('\n');
+  }
+
   String get takenByName => json['takenByName'] as String;
   DateTime get takenAt => parseDate(json['takenAt'])!;
 }

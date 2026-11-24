@@ -647,7 +647,7 @@ class TeamDetailScreen extends ConsumerWidget {
                       GroupedRow(
                         leading: const Icon(CupertinoIcons.clock, color: AppColors.warning, size: 26),
                         title: m.fullName,
-                        subtitle: '${m.studentCode} · invited ${timeAgo(parseDate(m.json['invitedAt'])!)}',
+                        subtitle: '${m.studentCode} · mời ${timeAgo(parseDate(m.json['invitedAt'])!)}',
                         trailing: iAmLeader
                             ? CupertinoButton(
                                 padding: EdgeInsets.zero,
