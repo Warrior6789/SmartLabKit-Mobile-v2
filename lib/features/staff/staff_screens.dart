@@ -1060,6 +1060,20 @@ final unitProvider = FutureProvider.autoDispose.family<Json, String>((ref, id) a
   return await ref.watch(apiProvider).get('/api/component-items/$id') as Json;
 });
 
+/// Ids of the cabinets of the labs the signed-in staff is assigned to.
+final myCabinetIdsProvider = FutureProvider.autoDispose<Set<String>>((ref) async {
+  final api = ref.watch(apiProvider);
+  final rooms = await api.getList('/api/lab-rooms', (j) => j);
+  final cabinets = await Future.wait([
+    for (final r in rooms)
+      if (r['isMine'] == true) ref.watch(roomCabinetsProvider(r['roomId'] as String).future),
+  ]);
+  return {
+    for (final list in cabinets)
+      for (final c in list) c['cabinetId'] as String,
+  };
+});
+
 class UnitDetailScreen extends ConsumerWidget {
   const UnitDetailScreen({super.key, required this.id});
 
@@ -1109,6 +1123,8 @@ class UnitDetailScreen extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final user = ref.watch(sessionProvider).user!;
+    final isStaff = user.hasRole(Roles.labStaff);
+    final myCabinetIds = isStaff ? ref.watch(myCabinetIdsProvider).value : const <String>{};
     return Scaffold(
       appBar: AppBar(title: const Text('Thiết bị')),
       body: AsyncBody<Json>(
@@ -1118,8 +1134,9 @@ class UnitDetailScreen extends ConsumerWidget {
           final canManage = user.can('COMPONENT_MANAGE');
           final available = u['status'] == 'Available';
           final enabled = canManage && available;
-          final canMove = (canManage || user.can('BORROW_ISSUE')) && available;
-          final canReport = user.hasRole(Roles.labStaff) && (available || u['status'] == 'Borrowed');
+          final ownLab = myCabinetIds?.contains(u['cabinetId']) ?? false;
+          final canMove = (canManage || (ownLab && user.can('BORROW_ISSUE'))) && available;
+          final canReport = isStaff && ownLab && (available || u['status'] == 'Borrowed');
           return ListView(
             padding: const EdgeInsets.fromLTRB(16, 4, 16, 32),
             children: [
@@ -1171,6 +1188,8 @@ class UnitDetailScreen extends ConsumerWidget {
               ),
               if (!available)
                 const SectionFooter('Chỉ chuyển hoặc thanh lý được thiết bị đang sẵn có.')
+              else if (!canManage && isStaff && myCabinetIds != null && !ownLab)
+                const SectionFooter('Thiết bị thuộc lab khác, bạn chỉ xem được.')
               else if (!canManage)
                 const SectionFooter('Chuyển được giữa các tủ trong lab này. Việc khác cần quản lý kho.'),
             ],
