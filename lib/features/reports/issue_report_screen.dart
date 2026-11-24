@@ -17,19 +17,7 @@ final issueSummaryProvider = FutureProvider.autoDispose.family<Json, ({String fr
 
 const _periods = {'30 days': 30, '90 days': 90, '1 year': 365};
 
-/// "2 giờ 15 phút", "3 ngày 4 giờ": the average time from report to resolution.
-String formatDurationHours(double hours) {
-  final minutes = (hours * 60).round();
-  if (minutes < 60) return '$minutes phút';
-  final h = minutes ~/ 60;
-  final m = minutes % 60;
-  if (h < 24) return m == 0 ? '$h giờ' : '$h giờ $m phút';
-  final d = h ~/ 24;
-  final rest = h % 24;
-  return rest == 0 ? '$d ngày' : '$d ngày $rest giờ';
-}
-
-/// Issue summary: totals, average resolution time, by status, by type and the components reported most.
+/// Issue summary: total, damaged, burnt, lost and the components reported most.
 class IssueReportScreen extends ConsumerStatefulWidget {
   const IssueReportScreen({super.key});
 
@@ -78,11 +66,9 @@ class _IssueReportScreenState extends ConsumerState<IssueReportScreen> {
 
   Widget _body(Json s) {
     final total = s['totalIssues'] as int? ?? 0;
-    final avg = (s['averageResolveHours'] as num?)?.toDouble();
-    final byStatus = parseList(s['byStatus'], (j) => j);
     final byType = parseList(s['byType'], (j) => j);
     final top = parseList(s['topComponents'], (j) => j);
-    final open = byStatus.where((g) => g['key'] == 'Open').fold<int>(0, (sum, g) => sum + (g['count'] as int));
+    int countOf(String type) => byType.where((g) => g['key'] == type).fold<int>(0, (sum, g) => sum + (g['count'] as int));
     final from = DateTime.tryParse('${s['fromDate']}');
     final to = DateTime.tryParse('${s['toDate']}');
 
@@ -99,30 +85,17 @@ class _IssueReportScreenState extends ConsumerState<IssueReportScreen> {
             child: Text('${formatDate(from)} – ${formatDate(to)}', style: AppText.footnote()),
           ),
         Row(children: [
-          Expanded(child: _Tile('Sự cố', '$total', CupertinoIcons.exclamationmark_triangle_fill, AppColors.warning)),
+          Expanded(child: _Tile('Tổng sự cố', '$total', CupertinoIcons.exclamationmark_triangle_fill, AppColors.warning)),
           const SizedBox(width: 12),
-          Expanded(
-            child: _Tile(
-              'Chưa xử lý',
-              '$open',
-              CupertinoIcons.clock_fill,
-              open > 0 ? AppColors.danger : AppColors.success,
-            ),
-          ),
+          Expanded(child: _typeTile('Hư hỏng', countOf('Damaged'), CupertinoIcons.wrench_fill)),
         ]),
         const SizedBox(height: 12),
-        _Tile(
-          'Thời gian xử lý trung bình',
-          avg == null ? '—' : formatDurationHours(avg),
-          CupertinoIcons.timer,
-          AppColors.primary,
-        ),
-        const SectionFooter('Từ lúc báo đến lúc được xử lý, chỉ tính các sự cố đã xử lý trong kỳ.'),
-
-        const SectionCaption('Theo trạng thái'),
-        GroupedSection(children: [
-          ShareDonut(parts: parts(byStatus), format: (v) => '${v.round()} sự cố', emptyText: 'Không có sự cố trong kỳ.'),
+        Row(children: [
+          Expanded(child: _typeTile('Cháy', countOf('Burnt'), CupertinoIcons.flame_fill)),
+          const SizedBox(width: 12),
+          Expanded(child: _typeTile('Mất', countOf('Lost'), CupertinoIcons.question_circle_fill)),
         ]),
+        const SectionFooter('Không tính sự cố bị từ chối hoặc hủy.'),
 
         const SectionCaption('Theo loại'),
         GroupedSection(children: [
@@ -139,17 +112,21 @@ class _IssueReportScreenState extends ConsumerState<IssueReportScreen> {
           for (var i = 0; i < top.length; i++)
             ReportBar(
               rank: i + 1,
-              label: '${top[i]['key']}',
+              label: '${top[i]['name'] ?? top[i]['key']}',
+              caption: top[i]['name'] == null ? null : '${top[i]['key']}',
               value: top[i]['count'] as int,
               max: top.first['count'] as int,
               trailing: '${top[i]['count']} sự cố',
             ),
         ]),
-        const SectionFooter('Theo mã linh kiện, tối đa 10 linh kiện.'),
+        const SectionFooter('Tối đa 10 linh kiện.'),
       ],
     );
   }
 }
+
+_Tile _typeTile(String label, int count, IconData icon) =>
+    _Tile(label, '$count', icon, count > 0 ? AppColors.danger : AppColors.success);
 
 class _Tile extends StatelessWidget {
   const _Tile(this.label, this.value, this.icon, this.color);
