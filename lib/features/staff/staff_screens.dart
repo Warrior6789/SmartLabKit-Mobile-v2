@@ -1081,6 +1081,8 @@ class UnitDetailScreen extends ConsumerWidget {
 
   Future<void> _move(BuildContext context, WidgetRef ref, Json u, {required bool anyLab}) async {
     final String roomId;
+    final current = await ref.read(apiProvider).get('/api/cabinets/${u['cabinetId']}') as Json;
+    if (!context.mounted) return;
     if (anyLab) {
       final rooms = await ref.read(apiProvider).getList('/api/lab-rooms', (j) => j);
       if (!context.mounted) return;
@@ -1093,12 +1095,16 @@ class UnitDetailScreen extends ConsumerWidget {
       roomId = room['roomId'] as String;
     } else {
       // Lab staff only rearrange the lab the unit is already in.
-      final current = await ref.read(apiProvider).get('/api/cabinets/${u['cabinetId']}') as Json;
       roomId = current['roomId'] as String;
     }
     if (!context.mounted) return;
     final cabinet = await pickCabinet(context, roomId, title: 'Chuyển đến tủ');
     if (cabinet == null || !context.mounted) return;
+    String? reason;
+    if (roomId != current['roomId']) {
+      reason = await askText(context, title: 'Chuyển sang lab khác', label: 'Lý do chuyển');
+      if (reason == null || !context.mounted) return;
+    }
     final ok = await runAction(context, () async {
       await ref.read(apiProvider).post('/api/component-items/move', body: {
         'componentId': u['componentId'],
@@ -1106,6 +1112,7 @@ class UnitDetailScreen extends ConsumerWidget {
         'fromStatus': u['status'],
         'itemIds': [u['itemId']],
         'toCabinetId': cabinet['cabinetId'],
+        'reason': reason,
       });
     }, success: 'Đã chuyển thiết bị sang tủ ${cabinet['cabinetCode']}');
     if (ok) ref.invalidate(unitProvider(id));

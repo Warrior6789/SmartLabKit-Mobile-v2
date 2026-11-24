@@ -23,13 +23,19 @@ final availableUnitsProvider = FutureProvider.autoDispose.family<List<Json>, ({S
   final api = ref.watch(apiProvider);
   final cabinets = await ref.watch(roomCabinetsProvider(q.roomId).future);
   final cabinetIds = cabinets.map((c) => c['cabinetId']).toSet();
-  final page = await api.getPaged(
-    '/api/component-items',
-    (j) => j,
-    query: {'componentId': q.componentId, 'status': 'Available'},
-    size: 100,
-  );
-  return page.items.where((i) => cabinetIds.contains(i['cabinetId'])).toList();
+  final units = <Json>[];
+  for (var page = 1; ; page++) {
+    final batch = await api.getPaged(
+      '/api/component-items',
+      (j) => j,
+      query: {'componentId': q.componentId, 'roomId': q.roomId, 'status': 'Available'},
+      page: page,
+      size: 100,
+    );
+    units.addAll(batch.items);
+    if (!batch.hasNext) break;
+  }
+  return units.where((i) => cabinetIds.contains(i['cabinetId'])).toList();
 });
 
 /// Active cabinets of [roomId] that hold, or once held, [componentIds]: the ones matching the most components
