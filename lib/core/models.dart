@@ -275,7 +275,7 @@ class BorrowRequest {
   /// Status shown to users: an active loan past its due date reads as Overdue.
   String get displayStatus => isOverdue && status == 'Borrowing' ? 'Overdue' : status;
 
-  bool get canCancel => status == 'Pending' || status == 'Approved' || status == 'Ready';
+  bool get canCancel => status == 'Approved' || status == 'Ready';
   bool get isActiveLoan => status == 'Borrowing' || status == 'Overdue';
 }
 
