@@ -1098,20 +1098,11 @@ class UnitDetailScreen extends ConsumerWidget {
   }
 
   Future<void> _retire(BuildContext context, WidgetRef ref) async {
-    final status = await pickOption<String>(
-      context,
-      title: 'Ngừng sử dụng thiết bị này',
-      options: const [
-        SheetOption('Loại bỏ (hỏng / hết hạn dùng)', 'Retired', danger: true),
-        SheetOption('Đánh dấu mất', 'Lost', danger: true),
-      ],
-    );
-    if (status == null || !context.mounted) return;
-    final reason = await askText(context, title: status == 'Lost' ? 'Đánh dấu mất' : 'Loại bỏ thiết bị', label: 'Lý do');
+    final reason = await askText(context, title: 'Thanh lý thiết bị', label: 'Lý do (cũ, hết hạn dùng, nhập nhầm)');
     if (reason == null || !context.mounted) return;
     final ok = await runAction(context, () async {
-      await ref.read(apiProvider).post('/api/component-items/$id/retire', body: {'status': status, 'reason': reason});
-    }, success: 'Đã cập nhật trạng thái thiết bị');
+      await ref.read(apiProvider).post('/api/component-items/$id/retire', body: {'status': 'Retired', 'reason': reason});
+    }, success: 'Đã thanh lý thiết bị');
     if (ok) ref.invalidate(unitProvider(id));
   }
 
@@ -1128,7 +1119,10 @@ class UnitDetailScreen extends ConsumerWidget {
           final available = u['status'] == 'Available';
           final enabled = canManage && available;
           final canMove = (canManage || user.can('BORROW_ISSUE')) && available;
-          final canReport = user.hasRole(Roles.labStaff) && (available || u['status'] == 'Borrowed');
+          // Lab staff record a lent unit too; an inventory manager only reports units in a cabinet.
+          final canReport = user.hasRole(Roles.labStaff)
+              ? available || u['status'] == 'Borrowed'
+              : user.hasRole(Roles.inventoryManager) && available;
           return ListView(
             padding: const EdgeInsets.fromLTRB(16, 4, 16, 32),
             children: [
@@ -1164,7 +1158,7 @@ class UnitDetailScreen extends ConsumerWidget {
                   if (canReport)
                     GroupedRow(
                       leading: const SettingsIcon(CupertinoIcons.exclamationmark_triangle_fill, AppColors.warning),
-                      title: 'Ghi nhận hỏng, cháy hoặc mất',
+                      title: user.hasRole(Roles.labStaff) ? 'Ghi nhận hỏng, cháy hoặc mất' : 'Báo hỏng, cháy hoặc mất',
                       onTap: () async {
                         await context.push('/issues/new', extra: u['itemCode']);
                         ref.invalidate(unitProvider(id));
@@ -1172,14 +1166,14 @@ class UnitDetailScreen extends ConsumerWidget {
                     ),
                   GroupedRow(
                     leading: SettingsIcon(CupertinoIcons.trash_fill, enabled ? AppColors.danger : _muted),
-                    title: 'Loại bỏ / đánh dấu mất',
+                    title: 'Thanh lý thiết bị cũ',
                     titleColor: enabled ? AppColors.danger : AppColors.textMuted,
                     onTap: enabled ? () => _retire(context, ref) : null,
                   ),
                 ],
               ),
               if (!available)
-                const SectionFooter('Chỉ chuyển hoặc loại bỏ được thiết bị đang sẵn có.')
+                const SectionFooter('Chỉ chuyển hoặc thanh lý được thiết bị đang sẵn có.')
               else if (!canManage)
                 const SectionFooter('Chuyển được giữa các tủ trong lab này. Việc khác cần quản lý kho.'),
             ],
