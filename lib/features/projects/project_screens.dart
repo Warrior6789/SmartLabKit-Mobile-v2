@@ -310,7 +310,7 @@ class ProjectDetailScreen extends ConsumerWidget {
                       GroupedRow(
                         title: '#${b.requestCode}',
                         subtitle: 'Hạn ${formatDate(b.dueDate)}',
-                        trailing: StatusBadge(b.status),
+                        trailing: StatusBadge(b.displayStatus),
                         onTap: () => context.push('/borrow/${b.id}'),
                       ),
                   ],

@@ -63,7 +63,8 @@ Future<bool> runAction(BuildContext context, Future<void> Function() action, {St
 
 /// Tinted capsule for a status value (borrow, project, issue...).
 const _viLabels = {
-  'All': 'Tất cả', 'Active': 'Đang xử lý', 'Pending': 'Chờ duyệt', 'Approved': 'Đã duyệt', 'Ready': 'Sẵn sàng',
+  'All': 'Tất cả', 'Active': 'Đang xử lý', 'Pending': 'Chờ duyệt', 'Awaiting lecturer': 'Chờ GV duyệt', 'Awaiting lab': 'Chờ lab xác nhận',
+  'Approved': 'Đã duyệt', 'Ready': 'Sẵn sàng',
   'Borrowing': 'Đang mượn', 'Overdue': 'Quá hạn', 'Returned': 'Đã trả', 'Cancelled': 'Đã hủy', 'Rejected': 'Từ chối',
   'Draft': 'Nháp', 'Submitted': 'Đã gửi', 'Final': 'Bài cuối', 'Accepted': 'Chấp nhận', 'Confirmed': 'Đã xác nhận',
   'Open': 'Đang mở', 'Available': 'Sẵn có', 'Good': 'Tốt', 'Match': 'Khớp', 'Mismatch': 'Không khớp',
@@ -101,6 +102,8 @@ class StatusBadge extends StatelessWidget {
       case 'Completed':
         return AppColors.success;
       case 'Pending':
+      case 'Awaiting lecturer':
+      case 'Awaiting lab':
       case 'Submitted':
       case 'Open':
       case 'Ready':

@@ -136,6 +136,13 @@ class BorrowApproval {
   DateTime? get decidedAt => parseDate(json['decidedAt']);
 }
 
+/// Pending waits for the lecturer, Approved for the lab to check the goods.
+String _borrowStatusLabelKey(String status) => switch (status) {
+      'Pending' => 'Awaiting lecturer',
+      'Approved' => 'Awaiting lab',
+      _ => status,
+    };
+
 class BorrowSummary {
   BorrowSummary(this.json);
 
@@ -144,6 +151,7 @@ class BorrowSummary {
   String get id => json['borrowRequestId'] as String;
   String get requestCode => json['requestCode'] as String;
   String get status => json['status'] as String;
+  String get displayStatus => _borrowStatusLabelKey(status);
   String get roomCode => json['roomCode'] as String;
   DateTime get dueDate => parseDate(json['dueDate'])!;
 }
@@ -272,8 +280,11 @@ class BorrowRequest {
   List<BorrowApproval> get approvals => parseList(json['approvals'], BorrowApproval.new);
   List<BorrowExtension> get extensions => parseList(json['extensions'], BorrowExtension.new);
 
-  /// Status shown to users: an active loan past its due date reads as Overdue.
-  String get displayStatus => isOverdue && status == 'Borrowing' ? 'Overdue' : status;
+  /// Status shown to users: an active loan past its due date reads as Overdue, and the waiting ones say who they wait for.
+  String get displayStatus {
+    if (isOverdue && status == 'Borrowing') return 'Overdue';
+    return _borrowStatusLabelKey(status);
+  }
 
   bool get canCancel => status == 'Approved' || status == 'Ready';
   bool get isActiveLoan => status == 'Borrowing' || status == 'Overdue';

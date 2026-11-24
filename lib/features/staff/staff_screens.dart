@@ -42,7 +42,7 @@ const _queueTabs = <String, ({String? status, bool overdue})>{
 };
 
 /// Queue tab names that differ from the shared status words: an Approved request waits for the lab to accept it.
-const _queueTabNames = {'Approved': 'Chờ lab nhận'};
+const _queueTabNames = {'Pending': 'Chờ GV duyệt', 'Approved': 'Chờ lab xác nhận'};
 
 /// Filters that hold work for the staff, most pressing first. The queue opens on the first with a request.
 const _autoTabs = ['Approved', 'Ready', 'Overdue'];

@@ -44,8 +44,8 @@ final classUsageProvider = FutureProvider.autoDispose.family<List<Json>, _Period
 
 /// Plain names for borrow request statuses, as people say them.
 const _statusNames = {
-  'Pending': 'Đang chờ duyệt',
-  'Approved': 'Đã duyệt, đang chuẩn bị',
+  'Pending': 'Chờ GV duyệt',
+  'Approved': 'Chờ lab xác nhận',
   'Ready': 'Sẵn sàng nhận đồ',
   'Borrowing': 'Đang mượn',
   'Overdue': 'Quá hạn',

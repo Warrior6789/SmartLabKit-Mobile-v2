@@ -40,7 +40,7 @@ const _finished = {'Returned', 'Cancelled', 'Rejected'};
 Color _statusColor(BorrowRequest r) => StatusBadge.colorOf(r.displayStatus);
 
 IconData _statusIcon(BorrowRequest r) => switch (r.displayStatus) {
-  'Pending' || 'Approved' => CupertinoIcons.hourglass,
+  'Awaiting lecturer' || 'Awaiting lab' => CupertinoIcons.hourglass,
   'Ready' => CupertinoIcons.hand_raised_fill,
   'Borrowing' => CupertinoIcons.cube_box_fill,
   'Overdue' => CupertinoIcons.exclamationmark_triangle_fill,
