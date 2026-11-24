@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../core/api/api_client.dart';
+import '../../core/auth/current_user.dart';
 import '../../core/auth/session.dart';
 import '../../core/models.dart';
 import '../../core/theme.dart';
@@ -349,11 +350,8 @@ List<Widget> staffBorrowActions(BuildContext context, WidgetRef ref, BorrowReque
       FilledButton(onPressed: labAccept, child: const Text('Chấp nhận đơn')),
     if (r.status == 'Ready')
       FilledButton(onPressed: () => open(HandoverScreen(request: r)), child: const Text('Xác minh và bàn giao')),
-    if (r.isActiveLoan) ...[
+    if (r.isActiveLoan)
       FilledButton(onPressed: () => open(ReturnScreen(request: r)), child: const Text('Kiểm tra nhận trả')),
-      const SizedBox(height: 10),
-      OutlinedButton(onPressed: () => open(ReplaceDamagedScreen(request: r)), child: const Text('Đổi thiết bị hỏng')),
-    ],
     if (r.canCancel) ...[
       const SizedBox(height: 4),
       CupertinoButton(
@@ -756,100 +754,6 @@ class _ReturnScreenState extends ConsumerState<ReturnScreen> {
   }
 }
 
-/// Mid-loan swap of a damaged per-unit line: photo the broken unit, then issue a replacement.
-class ReplaceDamagedScreen extends ConsumerStatefulWidget {
-  const ReplaceDamagedScreen({super.key, required this.request});
-
-  final BorrowRequest request;
-
-  @override
-  ConsumerState<ReplaceDamagedScreen> createState() => _ReplaceDamagedScreenState();
-}
-
-class _ReplaceDamagedScreenState extends ConsumerState<ReplaceDamagedScreen> {
-  BorrowItem? _line;
-  HandoverPhoto? _photo;
-  bool _saving = false;
-
-  BorrowRequest get r => widget.request;
-
-  Future<void> _takePhoto() async {
-    final p = await takeHandoverPhoto(context, ref, requestId: r.id, photoType: 'Return');
-    if (p != null) setState(() => _photo = p);
-  }
-
-  Future<void> _submit() async {
-    if (_line == null || _photo == null) return;
-    setState(() => _saving = true);
-    try {
-      final data = await ref.read(apiProvider).post('/api/borrow-requests/${r.id}/replace-damaged',
-          body: {'borrowItemId': _line!.id, 'photoId': _photo!.id}) as Json;
-      if (!mounted) return;
-      final replacementId = data['replacementBorrowItemId'] as String?;
-      if (replacementId == null) {
-        showMessage(context, 'Lab không còn thiết bị thay thế. Sinh viên tiếp tục mà không có linh kiện này.');
-      } else {
-        showMessage(context, 'Đã ghi nhận thiết bị hỏng, giờ hãy phát thiết bị thay thế');
-      }
-      Navigator.pop(context);
-    } on ApiException catch (e) {
-      if (mounted) showMessage(context, e.message, error: true);
-    } finally {
-      if (mounted) setState(() => _saving = false);
-    }
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final lines = r.items.where((i) => i.status == 'Issued' && !i.isConsumable).toList();
-    return Scaffold(
-      appBar: AppBar(title: const Text('Đổi thiết bị hỏng')),
-      bottomNavigationBar: BottomActions([
-        FilledButton(
-          onPressed: _saving || _line == null || _photo == null ? null : _submit,
-          child: const Text('Đánh dấu hỏng và đổi'),
-        ),
-      ]),
-      body: ListView(
-        padding: const EdgeInsets.fromLTRB(16, 0, 16, 24),
-        children: [
-          const SectionCaption('1 · Thiết bị hỏng'),
-          GroupedSection(
-            children: lines.isEmpty
-                ? [
-                    Padding(
-                      padding: const EdgeInsets.all(16),
-                      child: Text('Không có thiết bị đang mượn.', style: AppText.subhead()),
-                    ),
-                  ]
-                : [
-                    for (final i in lines)
-                      GroupedRow(
-                        title: i.componentName,
-                        subtitle: ['Thiết bị ${i.itemCode}', if (i.serialNumber != null) 'Serial ${i.serialNumber}'].join(' · '),
-                        trailing: _line?.id == i.id
-                            ? const Icon(CupertinoIcons.checkmark_alt, color: AppColors.primary, size: 22)
-                            : null,
-                        chevron: false,
-                        onTap: () => setState(() => _line = i),
-                      ),
-                  ],
-          ),
-          const SectionCaption('2 · Ảnh thiết bị hỏng'),
-          if (_photo == null)
-            _StepRow(CupertinoIcons.camera_fill, AppColors.primary, 'Chụp ảnh', onTap: _takePhoto)
-          else
-            PhotoResultCard(_photo!, onRetake: _takePhoto),
-          const SectionFooter(
-            'Thiết bị hỏng sẽ bị loại bỏ. Món thay thế lấy từ lab nhận đồ, '
-            'hoặc chuyển từ lab khác nếu lab nhận đồ không còn.',
-          ),
-        ],
-      ),
-    );
-  }
-}
-
 class IssueReplacementScreen extends ConsumerStatefulWidget {
   const IssueReplacementScreen({super.key, required this.request, required this.line});
 
@@ -1180,6 +1084,7 @@ class UnitDetailScreen extends ConsumerWidget {
           final available = u['status'] == 'Available';
           final enabled = canManage && available;
           final canMove = (canManage || user.can('BORROW_ISSUE')) && available;
+          final canReport = user.hasRole(Roles.labStaff) && (available || u['status'] == 'Borrowed');
           return ListView(
             padding: const EdgeInsets.fromLTRB(16, 4, 16, 32),
             children: [
@@ -1212,6 +1117,15 @@ class UnitDetailScreen extends ConsumerWidget {
                     titleColor: canMove ? null : AppColors.textMuted,
                     onTap: canMove ? () => _move(context, ref, u, anyLab: canManage) : null,
                   ),
+                  if (canReport)
+                    GroupedRow(
+                      leading: const SettingsIcon(CupertinoIcons.exclamationmark_triangle_fill, AppColors.warning),
+                      title: 'Ghi nhận hỏng, cháy hoặc mất',
+                      onTap: () async {
+                        await context.push('/issues/new', extra: u['itemCode']);
+                        ref.invalidate(unitProvider(id));
+                      },
+                    ),
                   GroupedRow(
                     leading: SettingsIcon(CupertinoIcons.trash_fill, enabled ? AppColors.danger : _muted),
                     title: 'Loại bỏ / đánh dấu mất',

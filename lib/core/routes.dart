@@ -64,7 +64,7 @@ final List<RouteBase> featureRoutes = [
   GoRoute(path: '/issues/mine', builder: (_, _) => const IssueListScreen(mine: true)),
   GoRoute(
     path: '/issues/new',
-    builder: (_, s) => NewIssueReportScreen(item: s.extra! as BorrowItem),
+    builder: (_, s) => NewIssueReportScreen(code: s.extra as String?),
   ),
   GoRoute(
     path: '/issues/:id',

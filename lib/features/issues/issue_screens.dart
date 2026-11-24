@@ -12,8 +12,9 @@ import '../../core/models.dart';
 import '../../core/theme.dart';
 import '../../core/widgets/common.dart';
 import '../notifications/notifications_screen.dart';
+import '../staff/staff_pickers.dart';
 
-typedef IssueQuery = ({bool mine, String? status});
+typedef IssueQuery = ({String? status});
 
 /// First page of issue reports; [PagedList] loads the rest on scroll.
 final issuesProvider = FutureProvider.autoDispose.family<Paged<IssueReport>, IssueQuery>((ref, q) {
@@ -24,7 +25,7 @@ Future<Paged<IssueReport>> _loadIssues(ApiClient api, IssueQuery q, int page) {
   return api.getPaged(
     '/api/issue-reports',
     IssueReport.new,
-    query: {'mine': q.mine ? true : null, 'status': q.status},
+    query: {'status': q.status},
     page: page,
     size: kPageSize,
   );
@@ -45,6 +46,7 @@ IconData _typeIcon(String type) => switch (type) {
 class IssueListScreen extends ConsumerStatefulWidget {
   const IssueListScreen({super.key, required this.mine});
 
+  /// Student: the issues on units their team borrowed (the API limits them). Lab Staff: those of their labs.
   final bool mine;
 
   @override
@@ -55,14 +57,8 @@ class _IssueListScreenState extends ConsumerState<IssueListScreen> {
   String? _status;
 
   @override
-  void initState() {
-    super.initState();
-    if (!widget.mine) _status = 'Open';
-  }
-
-  @override
   Widget build(BuildContext context) {
-    final query = (mine: widget.mine, status: _status);
+    final query = (status: _status);
     final value = ref.watch(issuesProvider(query));
     final filters = FilterBar(
       labels: const ['All', ...issueStatuses],
@@ -72,7 +68,7 @@ class _IssueListScreenState extends ConsumerState<IssueListScreen> {
 
     return Scaffold(
       // Lab Staff tab: filters and bell share the top row. Student: pushed page with a title.
-      appBar: widget.mine ? AppBar(title: const Text('Báo cáo sự cố của tôi')) : null,
+      appBar: widget.mine ? AppBar(title: const Text('Sự cố thiết bị')) : null,
       body: SafeArea(
         bottom: false,
         child: Column(
@@ -84,6 +80,11 @@ class _IssueListScreenState extends ConsumerState<IssueListScreen> {
                 padding: const EdgeInsets.only(top: 4, right: 4),
                 child: Row(children: [
                   Expanded(child: filters),
+                  IconButton(
+                    tooltip: 'Ghi nhận sự cố',
+                    onPressed: () => context.push('/issues/new'),
+                    icon: const Icon(CupertinoIcons.add),
+                  ),
                   // Lab Staff: summary of the issues in their labs.
                   if (ref.watch(sessionProvider).user?.can(Permissions.reportView) ?? false)
                     IconButton(
@@ -106,7 +107,7 @@ class _IssueListScreenState extends ConsumerState<IssueListScreen> {
                   if (page.items.isEmpty) {
                     return ListView(children: const [
                       SizedBox(height: 60),
-                      EmptyView('Không có báo cáo sự cố', icon: CupertinoIcons.checkmark_shield),
+                      EmptyView('Không có sự cố', icon: CupertinoIcons.checkmark_shield),
                     ]);
                   }
                   return PagedList<IssueReport>(
@@ -117,6 +118,11 @@ class _IssueListScreenState extends ConsumerState<IssueListScreen> {
                         dividerIndent: 72,
                         children: [for (final i in items) _IssueRow(i, showReporter: !widget.mine)],
                       ),
+                      if (widget.mine)
+                        const SectionFooter(
+                          'Thiết bị hỏng thì mang tới lab đã mượn (mất thì báo nhân viên lab) để được kiểm tra, '
+                          'ghi nhận và đổi thiết bị khác nếu còn.',
+                        ),
                     ],
                   );
                 },
@@ -270,8 +276,8 @@ class IssueDetailScreen extends ConsumerWidget {
                   if (item?['serialNumber'] != null) ValueRow('Số serial', item!['serialNumber'] as String),
                   if (item != null)
                     ValueRow('Vị trí', [item['roomCode'], item['cabinetCode']].whereType<String>().join(' · ')),
-                  ValueRow('Người báo', issue.reportedByName ?? '—'),
-                  ValueRow('Thời gian báo', formatDateTime(issue.createdAt)),
+                  ValueRow('Người ghi nhận', issue.reportedByName ?? '—'),
+                  ValueRow('Thời gian', formatDateTime(issue.createdAt)),
                   if (borrow != null) ValueRow('Đơn mượn', '#${borrow['borrowRequestCode']}'),
                   if (borrow?['requesterFullName'] != null) ValueRow('Người mượn', borrow!['requesterFullName'] as String),
                   if (issue.resolvedByName != null) ValueRow('Người xử lý', issue.resolvedByName!),
@@ -302,27 +308,173 @@ class IssueDetailScreen extends ConsumerWidget {
   }
 }
 
-/// Report a problem with one borrowed unit. [item] comes from a borrow request.
+/// Lab staff check a unit and record it broken, burnt or lost: find it by code to see who is borrowing it, then enter
+/// its state. A student card photo lists the units that student is borrowing, to pick one instead of typing its code.
+/// Recording is final; a lent unit can be swapped for another one of the lab.
 class NewIssueReportScreen extends ConsumerStatefulWidget {
-  const NewIssueReportScreen({super.key, required this.item});
+  const NewIssueReportScreen({super.key, this.code});
 
-  final BorrowItem item;
+  /// Unit code already known (opened from a loan or a unit page).
+  final String? code;
 
   @override
   ConsumerState<NewIssueReportScreen> createState() => _NewIssueReportScreenState();
 }
 
 class _NewIssueReportScreenState extends ConsumerState<NewIssueReportScreen> {
-  String _type = 'Damaged';
+  late final _code = TextEditingController(text: widget.code);
   final _description = TextEditingController();
+  String _type = 'Damaged';
+  Json? _unit;
   XFile? _photo;
+  bool _replace = false;
+  bool _looking = false;
+
+  /// Units lent under the loans of the scanned card, and the student code read from it.
+  List<({BorrowRequest request, BorrowItem item})> _loanUnits = const [];
+  String? _cardCode;
+
+  /// The photo and the notes belong to this unit; another unit starts empty.
+  String? _notedItemId;
   bool _saving = false;
   ApiException? _error;
+  int _lookupId = 0;
+
+  Json? get _borrow => _unit?['borrowContext'] as Json?;
+  int get _freeUnits => _unit?['freeReplacementUnits'] as int? ?? 0;
+  bool get _final => _unit?['confirmsImmediately'] == true;
+  bool get _lost => _type == 'Lost';
+  bool get _canReplace => _borrow != null && !_lost;
+  bool get _wantsReplacement => _canReplace && _replace && _freeUnits > 0;
+
+  @override
+  void initState() {
+    super.initState();
+    if (widget.code != null) WidgetsBinding.instance.addPostFrameCallback((_) => _lookup());
+  }
 
   @override
   void dispose() {
+    _code.dispose();
     _description.dispose();
     super.dispose();
+  }
+
+  Future<void> _lookup() async {
+    final code = _code.text.trim();
+    if (code.isEmpty) return;
+    final id = ++_lookupId;
+    setState(() {
+      _looking = true;
+      _unit = null;
+      _replace = false;
+      _error = null;
+    });
+    try {
+      final unit = await ref.read(apiProvider).get('/api/issue-reports/lookup', query: {'code': code}) as Json;
+      if (!mounted || id != _lookupId) return;
+      final itemId = (unit['item'] as Json)['componentItemId'] as String;
+      setState(() {
+        if (_notedItemId != itemId) {
+          _photo = null;
+          _description.clear();
+          _type = 'Damaged';
+        }
+        _notedItemId = itemId;
+        _unit = unit;
+      });
+    } on ApiException catch (e) {
+      if (mounted && id == _lookupId) setState(() => _error = e);
+    } finally {
+      if (mounted && id == _lookupId) setState(() => _looking = false);
+    }
+  }
+
+  /// Reads the student card, then lists the per-unit items still out in that student's (or team's) loans at this lab.
+  Future<void> _scanCard() async {
+    final id = ++_lookupId;
+    setState(() {
+      _looking = true;
+      _unit = null;
+      _error = null;
+      _loanUnits = const [];
+      _cardCode = null;
+    });
+    try {
+      final code = await scanStudentCard(context, ref);
+      if (code == null || !mounted || id != _lookupId) return;
+      final api = ref.read(apiProvider);
+      final pages = await Future.wait([
+        for (final status in const ['Borrowing', 'Overdue'])
+          api.getPaged(
+            '/api/borrow-requests',
+            BorrowRequest.new,
+            query: {'status': status, 'search': code, 'pickupOnly': true},
+            size: 100,
+          ),
+      ]);
+      // The list has no items, so each loan is read in full.
+      final loans = await Future.wait([
+        for (final page in pages)
+          for (final r in page.items)
+            api.get('/api/borrow-requests/${r.id}').then((data) => BorrowRequest(data as Json)),
+      ]);
+      final units = [
+        for (final r in loans)
+          for (final i in r.items)
+            if (i.status == 'Issued' && i.itemCode != null) (request: r, item: i),
+      ];
+      if (!mounted || id != _lookupId) return;
+      setState(() {
+        _cardCode = code;
+        _loanUnits = units;
+        _code.clear();
+        if (units.isEmpty) _error = ApiException('$code không có thiết bị nào đang mượn tại lab này');
+      });
+    } on ApiException catch (e) {
+      if (mounted && id == _lookupId) setState(() => _error = e);
+    } finally {
+      if (mounted && id == _lookupId) setState(() => _looking = false);
+    }
+  }
+
+  Widget _loanUnitsSection() {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        SectionCaption('$_cardCode đang mượn'),
+        GroupedSection(
+          dividerIndent: 58,
+          children: [
+            for (final u in _loanUnits)
+              GroupedRow(
+                leading: const SettingsIcon(CupertinoIcons.cube_box_fill, AppColors.primary),
+                title: u.item.componentName,
+                subtitle: [
+                  u.item.itemCode!,
+                  if (u.item.serialNumber != null) 'Serial ${u.item.serialNumber}',
+                  '#${u.request.requestCode}',
+                  u.request.requesterName,
+                ].join(' · '),
+                onTap: () {
+                  _code.text = u.item.itemCode!;
+                  _lookup();
+                },
+              ),
+          ],
+        ),
+        const SectionFooter('Chọn thiết bị cần ghi nhận, đối chiếu mã trên thiết bị.'),
+      ],
+    );
+  }
+
+  void _codeChanged() {
+    _lookupId++;
+    setState(() {
+      _unit = null;
+      _looking = false;
+      _error = null;
+    });
   }
 
   Future<void> _pick(ImageSource source) async {
@@ -331,9 +483,26 @@ class _NewIssueReportScreenState extends ConsumerState<NewIssueReportScreen> {
   }
 
   Future<void> _submit() async {
-    if (_description.text.trim().isEmpty) {
-      setState(() => _error = ApiException('Nhập mô tả sự cố'));
-      return;
+    final unit = _unit;
+    if (unit == null) return showMessage(context, 'Nhập mã thiết bị trước', error: true);
+    if (_description.text.trim().isEmpty) return showMessage(context, 'Nhập kết quả kiểm tra', error: true);
+    if (!_lost && _photo == null) return showMessage(context, 'Chụp ảnh thiết bị trước', error: true);
+
+    final item = unit['item'] as Json;
+    final replace = _wantsReplacement;
+    if (_final) {
+      final sure = await confirmAction(
+        context,
+        [
+          '${item['itemCode']} sẽ chuyển sang ${_lost ? 'Mất' : 'Đã loại bỏ'} và không cho mượn được nữa.',
+          if (_borrow != null) 'Dòng mượn trong đơn #${_borrow!['borrowRequestCode']} được đóng.',
+          if (replace) 'Đơn có thêm một thiết bị thay thế chờ giao.',
+          'Không hoàn tác được.',
+        ].join('\n'),
+        confirm: 'Ghi nhận',
+        cancel: 'Quay lại',
+      );
+      if (!sure || !mounted) return;
     }
     setState(() {
       _saving = true;
@@ -341,98 +510,202 @@ class _NewIssueReportScreenState extends ConsumerState<NewIssueReportScreen> {
     });
     try {
       final form = FormData.fromMap({
-        'componentItemId': widget.item.componentItemId,
+        'componentItemId': item['componentItemId'],
         'issueType': _type,
         'description': _description.text.trim(),
+        if (replace) 'replace': true,
         if (_photo != null) 'image': MultipartFile.fromBytes(await _photo!.readAsBytes(), filename: _photo!.name),
       });
-      await ref.read(apiProvider).post('/api/issue-reports', body: form);
+      final created = await ref.read(apiProvider).post('/api/issue-reports', body: form) as Json;
       if (!mounted) return;
-      showMessage(context, 'Đã gửi báo cáo sự cố cho Lab Staff');
+      if (created['status'] == 'Open') {
+        showMessage(context, 'Đã gửi báo cáo, chờ nhân viên lab kiểm tra');
+      } else if (!replace) {
+        showMessage(context, 'Đã ghi nhận sự cố');
+      } else if (created['replacementBorrowItemId'] != null) {
+        showMessage(context, 'Đã ghi nhận sự cố, giờ hãy giao thiết bị thay thế trong đơn mượn');
+      } else {
+        showMessage(context, 'Đã ghi nhận sự cố, nhưng lab vừa hết thiết bị để đổi');
+      }
       ref.invalidate(issuesProvider);
-      context.pop();
+      closePage(context);
     } on ApiException catch (e) {
-      setState(() => _error = e);
+      if (mounted) setState(() => _error = e);
     } finally {
       if (mounted) setState(() => _saving = false);
     }
   }
 
+  Widget _unitSection(Json unit) {
+    final item = unit['item'] as Json;
+    final borrow = _borrow;
+    return GroupedSection(children: [
+      GroupedRow(
+        leading: const SettingsIcon(CupertinoIcons.cube_box_fill, AppColors.primary),
+        title: item['componentName'] as String? ?? '',
+        subtitle: [
+          item['itemCode'] as String,
+          if (item['serialNumber'] != null) 'Serial ${item['serialNumber']}',
+          if (item['roomCode'] != null) '${item['roomCode']}',
+          if (item['cabinetCode'] != null) 'Tủ ${item['cabinetCode']}',
+        ].join(' · '),
+        trailing: StatusBadge(item['status'] as String),
+      ),
+      if (borrow != null) ...[
+        ValueRow('Người mượn',
+            [borrow['requesterFullName'], borrow['requesterStudentCode']].whereType<String>().join(' · ')),
+        ValueRow('Đơn mượn', '#${borrow['borrowRequestCode']}'),
+        ValueRow('Ngày giao', formatDateTime(parseDate(borrow['issuedAt']))),
+      ],
+    ]);
+  }
+
+  List<Widget> _form() {
+    return [
+      const SectionCaption('Tình trạng'),
+      CupertinoSlidingSegmentedControl<String>(
+        groupValue: _type,
+        onValueChanged: (v) {
+          if (v != null) setState(() => _type = v);
+        },
+        children: const {
+          'Damaged': Padding(padding: EdgeInsets.symmetric(vertical: 6), child: Text('Hư hỏng')),
+          'Burnt': Padding(padding: EdgeInsets.symmetric(vertical: 6), child: Text('Cháy')),
+          'Lost': Padding(padding: EdgeInsets.symmetric(vertical: 6), child: Text('Mất')),
+        },
+      ),
+      SectionCaption(_lost ? 'Hoàn cảnh mất' : 'Kết quả kiểm tra'),
+      TextField(
+        controller: _description,
+        maxLines: 4,
+        maxLength: 1000,
+        decoration: InputDecoration(
+          hintText: _lost ? 'VD: Sinh viên báo mất khi di chuyển' : 'VD: Không nạp được code, chân D7 gãy',
+          errorText: _error?.fieldError('description'),
+        ),
+      ),
+      SectionCaption(_lost ? 'Ảnh (không bắt buộc)' : 'Ảnh thiết bị (bắt buộc)'),
+      if (_photo == null)
+        GroupedSection(
+          dividerIndent: 58,
+          children: [
+            GroupedRow(
+              leading: const SettingsIcon(CupertinoIcons.camera_fill, AppColors.primary),
+              title: 'Chụp ảnh',
+              titleColor: AppColors.primary,
+              onTap: () => _pick(ImageSource.camera),
+            ),
+            GroupedRow(
+              leading: const SettingsIcon(CupertinoIcons.photo_fill, AppColors.indigo),
+              title: 'Chọn từ thư viện',
+              titleColor: AppColors.primary,
+              onTap: () => _pick(ImageSource.gallery),
+            ),
+          ],
+        )
+      else
+        GroupedSection(children: [
+          GroupedRow(
+            leading: const SettingsIcon(CupertinoIcons.photo_fill, AppColors.success),
+            title: _photo!.name,
+            trailing: CupertinoButton(
+              padding: EdgeInsets.zero,
+              minimumSize: const Size(32, 32),
+              onPressed: () => setState(() => _photo = null),
+              child: const Icon(CupertinoIcons.xmark_circle_fill, color: Color(0xFFC7C7CC)),
+            ),
+          ),
+        ]),
+      if (_canReplace) ...[
+        const SizedBox(height: 24),
+        GroupedSection(children: [
+          GroupedRow(
+            title: 'Đổi thiết bị khác',
+            subtitle: _freeUnits == 0 ? 'Lab không còn thiết bị để đổi' : 'Lab còn $_freeUnits thiết bị',
+            trailing: CupertinoSwitch(
+              value: _wantsReplacement,
+              activeTrackColor: AppColors.success,
+              onChanged: _freeUnits == 0 ? null : (v) => setState(() => _replace = v),
+            ),
+          ),
+        ]),
+      ],
+      SectionFooter(
+        _final
+            ? 'Ghi nhận xong là hoàn tất, không cần xác nhận lại.'
+            : 'Báo cáo sẽ chờ nhân viên lab kiểm tra và xác nhận.',
+      ),
+    ];
+  }
+
   @override
   Widget build(BuildContext context) {
-    final item = widget.item;
+    final unit = _unit;
+    final canScan = ref.watch(sessionProvider).user?.can(Permissions.borrowIssue) ?? false;
     return Scaffold(
-      appBar: AppBar(title: const Text('Báo sự cố')),
+      appBar: AppBar(title: const Text('Ghi nhận sự cố')),
       bottomNavigationBar: BottomActions([
-        FilledButton(onPressed: _saving ? null : _submit, child: const Text('Gửi nhân viên lab')),
+        FilledButton(
+          onPressed: _saving || unit == null ? null : _submit,
+          child: Text(unit != null && !_final ? 'Gửi báo cáo' : 'Ghi nhận'),
+        ),
       ]),
       body: ListView(
         padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
         children: [
-          GroupedSection(children: [
-            GroupedRow(
-              leading: const SettingsIcon(CupertinoIcons.cube_box_fill, AppColors.primary),
-              title: item.componentName,
-              subtitle: ['Thiết bị ${item.itemCode}', if (item.serialNumber != null) 'Serial ${item.serialNumber}'].join(' · '),
+          Row(children: [
+            Expanded(
+              child: CupertinoSearchTextField(
+                controller: _code,
+                placeholder: 'Mã thiết bị hoặc số serial',
+                style: AppText.body(),
+                enabled: !_saving,
+                onChanged: (_) => _codeChanged(),
+                onSubmitted: (_) => _lookup(),
+              ),
+            ),
+            CupertinoButton(
+              padding: const EdgeInsets.only(left: 12),
+              onPressed: _saving || _looking ? null : _lookup,
+              child: const Text('Kiểm tra'),
             ),
           ]),
-          const SectionCaption('Loại sự cố'),
-          CupertinoSlidingSegmentedControl<String>(
-            groupValue: _type,
-            onValueChanged: (v) {
-              if (v != null) setState(() => _type = v);
-            },
-            children: const {
-              'Burnt': Padding(padding: EdgeInsets.symmetric(vertical: 6), child: Text('Cháy')),
-              'Damaged': Padding(padding: EdgeInsets.symmetric(vertical: 6), child: Text('Hư hỏng')),
-              'Lost': Padding(padding: EdgeInsets.symmetric(vertical: 6), child: Text('Mất')),
-            },
-          ),
-          const SectionCaption('Mô tả'),
-          TextField(
-            controller: _description,
-            maxLines: 4,
-            maxLength: 1000,
-            decoration: InputDecoration(
-              hintText: 'Chuyện gì đã xảy ra? Chân hoặc bộ phận nào bị ảnh hưởng?',
-              errorText: _error?.fieldError('description'),
-            ),
-          ),
-          const SectionCaption('Ảnh (không bắt buộc)'),
-          if (_photo == null)
-            GroupedSection(
-              dividerIndent: 58,
-              children: [
-                GroupedRow(
-                  leading: const SettingsIcon(CupertinoIcons.camera_fill, AppColors.primary),
-                  title: 'Chụp ảnh',
-                  titleColor: AppColors.primary,
-                  onTap: () => _pick(ImageSource.camera),
-                ),
-                GroupedRow(
-                  leading: const SettingsIcon(CupertinoIcons.photo_fill, AppColors.indigo),
-                  title: 'Chọn từ thư viện',
-                  titleColor: AppColors.primary,
-                  onTap: () => _pick(ImageSource.gallery),
-                ),
-              ],
-            )
-          else
+          const SizedBox(height: 12),
+          if (canScan && unit == null && !_looking) ...[
             GroupedSection(children: [
               GroupedRow(
-                leading: const SettingsIcon(CupertinoIcons.photo_fill, AppColors.success),
-                title: _photo!.name,
-                trailing: CupertinoButton(
-                  padding: EdgeInsets.zero,
-                  minimumSize: const Size(32, 32),
-                  onPressed: () => setState(() => _photo = null),
-                  child: const Icon(CupertinoIcons.xmark_circle_fill, color: Color(0xFFC7C7CC)),
-                ),
+                leading: const SettingsIcon(CupertinoIcons.person_crop_rectangle_fill, AppColors.indigo),
+                title: 'Quét thẻ sinh viên',
+                subtitle: 'Hiện các thiết bị sinh viên đang mượn',
+                titleColor: AppColors.primary,
+                onTap: _scanCard,
               ),
             ]),
-          if (_error != null && _error!.errors.isEmpty) ...[
+            if (_loanUnits.isNotEmpty) _loanUnitsSection(),
+          ],
+          if (_looking)
+            const Padding(padding: EdgeInsets.all(24), child: CupertinoActivityIndicator(radius: 13))
+          else if (unit != null) ...[
+            _unitSection(unit),
+            if (_loanUnits.length > 1)
+              CupertinoButton(
+                onPressed: _saving
+                    ? null
+                    : () {
+                        _code.clear();
+                        _codeChanged();
+                      },
+                child: const Text('Chọn thiết bị khác'),
+              ),
+            ..._form(),
+          ] else if (_error == null && _loanUnits.isEmpty)
+            SectionFooter('${canScan ? 'Hoặc nhập' : 'Nhập'} mã trên thiết bị để xem thông tin và người đang mượn.'),
+          if (_error != null) ...[
             const SizedBox(height: 12),
-            Text(_error!.message, style: AppText.subhead(color: AppColors.danger)),
+            Text(
+              _error!.errors.isEmpty ? _error!.message : _error!.errors.values.expand((e) => e).join('\n'),
+              style: AppText.subhead(color: AppColors.danger),
+            ),
           ],
         ],
       ),

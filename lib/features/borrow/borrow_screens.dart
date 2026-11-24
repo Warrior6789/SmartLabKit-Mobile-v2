@@ -90,7 +90,7 @@ class _MyBorrowsScreenState extends ConsumerState<MyBorrowsScreen> {
                 children: [
                   Expanded(child: _viewSwitch()),
                   IconButton(
-                    tooltip: 'Báo cáo sự cố của tôi',
+                    tooltip: 'Sự cố thiết bị',
                     onPressed: () => context.push('/issues/mine'),
                     icon: const Icon(CupertinoIcons.doc_text),
                   ),
@@ -272,14 +272,19 @@ class BorrowDetailScreen extends ConsumerWidget {
                   for (final item in r.items)
                     _ItemRow(
                       item,
-                      onReport: isStudent && r.isActiveLoan && item.status == 'Issued' && item.componentItemId != null
-                          ? () => context.push('/issues/new', extra: item)
+                      onReport: staffActions != null && r.isActiveLoan && item.status == 'Issued' && item.itemCode != null
+                          ? () async {
+                              await context.push('/issues/new', extra: item.itemCode);
+                              ref.invalidate(borrowDetailProvider(id));
+                            }
                           : null,
                     ),
                 ],
               ),
               if (isStudent && r.isActiveLoan)
-                const SectionFooter('Bấm ⚠ cạnh món đồ để báo hư hỏng hoặc mất.'),
+                SectionFooter('Thiết bị hỏng hoặc mất? Mang tới ${r.roomName} (mất thì báo nhân viên lab) để được ghi nhận.')
+              else if (staffActions != null && r.isActiveLoan)
+                const SectionFooter('Bấm ⚠ cạnh thiết bị để ghi nhận hỏng, cháy hoặc mất và đổi thiết bị khác.'),
               if (purpose.isNotEmpty) ...[
                 const SectionCaption('Mục đích'),
                 Container(

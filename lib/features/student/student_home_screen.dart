@@ -53,42 +53,6 @@ final myProjectsProvider = FutureProvider.autoDispose<List<_ClassProject>>((ref)
   );
 });
 
-/// Issues are reported per borrowed unit from the borrow detail, so pick the request first.
-void _reportIssue(BuildContext context, List<BorrowRequest> borrows) {
-  final onLoan = borrows.where((r) => r.status == 'Borrowing' || r.isOverdue).toList();
-  if (onLoan.isEmpty) {
-    showMessage(context, 'Bạn không có đồ đang mượn để báo.');
-    return;
-  }
-  void open(BorrowRequest r) {
-    context.push('/borrow/${r.id}');
-    showMessage(context, 'Bấm vào món hỏng hoặc mất để báo.');
-  }
-
-  if (onLoan.length == 1) return open(onLoan.single);
-  showCupertinoModalPopup<void>(
-    context: context,
-    builder: (sheet) => CupertinoActionSheet(
-      title: const Text('Chọn đơn mượn nào?'),
-      actions: [
-        for (final r in onLoan)
-          CupertinoActionSheetAction(
-            onPressed: () {
-              Navigator.pop(sheet);
-              open(r);
-            },
-            child: Text(r.projectTitle ?? '#${r.requestCode}'),
-          ),
-      ],
-      cancelButton: CupertinoActionSheetAction(
-        isDefaultAction: true,
-        onPressed: () => Navigator.pop(sheet),
-        child: const Text('Huỷ'),
-      ),
-    ),
-  );
-}
-
 class StudentHomeScreen extends ConsumerWidget {
   const StudentHomeScreen({super.key, this.onOpenTab});
 
@@ -273,12 +237,6 @@ class StudentHomeScreen extends ConsumerWidget {
                       child: Row(
                         children: [
                           _RoundAction(
-                            icon: CupertinoIcons.exclamationmark_triangle_fill,
-                            color: AppColors.danger,
-                            label: 'Báo sự cố',
-                            onTap: () => _reportIssue(context, borrows.value ?? const []),
-                          ),
-                          _RoundAction(
                             icon: CupertinoIcons.person_2_fill,
                             color: AppColors.primary,
                             label: 'Lời mời',
@@ -289,9 +247,9 @@ class StudentHomeScreen extends ConsumerWidget {
                             },
                           ),
                           _RoundAction(
-                            icon: CupertinoIcons.doc_text_fill,
-                            color: AppColors.warning,
-                            label: 'Báo cáo của tôi',
+                            icon: CupertinoIcons.exclamationmark_triangle_fill,
+                            color: AppColors.danger,
+                            label: 'Sự cố thiết bị',
                             onTap: () => context.push('/issues/mine'),
                           ),
                         ],
