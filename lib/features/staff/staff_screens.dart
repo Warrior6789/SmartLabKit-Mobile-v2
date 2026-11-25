@@ -1108,32 +1108,12 @@ class UnitDetailScreen extends ConsumerWidget {
 
   final String id;
 
-  Future<void> _move(BuildContext context, WidgetRef ref, Json u, {required bool anyLab}) async {
-    final String roomId;
+  // Goods never leave their lab, only the cabinet changes.
+  Future<void> _move(BuildContext context, WidgetRef ref, Json u) async {
     final current = await ref.read(apiProvider).get('/api/cabinets/${u['cabinetId']}') as Json;
     if (!context.mounted) return;
-    if (anyLab) {
-      final rooms = await ref.read(apiProvider).getList('/api/lab-rooms', (j) => j);
-      if (!context.mounted) return;
-      final room = await pickOption<Json>(
-        context,
-        title: 'Chọn lab',
-        options: [for (final r in rooms) SheetOption('${r['roomCode']} · ${r['roomName']}', r)],
-      );
-      if (room == null) return;
-      roomId = room['roomId'] as String;
-    } else {
-      // Lab staff only rearrange the lab the unit is already in.
-      roomId = current['roomId'] as String;
-    }
-    if (!context.mounted) return;
-    final cabinet = await pickCabinet(context, roomId, title: 'Chuyển đến tủ');
+    final cabinet = await pickCabinet(context, current['roomId'] as String, title: 'Chuyển đến tủ');
     if (cabinet == null || !context.mounted) return;
-    String? reason;
-    if (roomId != current['roomId']) {
-      reason = await askText(context, title: 'Chuyển sang lab khác', label: 'Lý do chuyển');
-      if (reason == null || !context.mounted) return;
-    }
     final ok = await runAction(context, () async {
       await ref.read(apiProvider).post('/api/component-items/move', body: {
         'componentId': u['componentId'],
@@ -1141,7 +1121,6 @@ class UnitDetailScreen extends ConsumerWidget {
         'fromStatus': u['status'],
         'itemIds': [u['itemId']],
         'toCabinetId': cabinet['cabinetId'],
-        'reason': reason,
       });
     }, success: 'Đã chuyển thiết bị sang tủ ${cabinet['cabinetCode']}');
     if (ok) ref.invalidate(unitProvider(id));
@@ -1203,7 +1182,7 @@ class UnitDetailScreen extends ConsumerWidget {
                     leading: SettingsIcon(CupertinoIcons.arrow_up_arrow_down, canMove ? AppColors.primary : _muted),
                     title: 'Chuyển sang tủ khác',
                     titleColor: canMove ? null : AppColors.textMuted,
-                    onTap: canMove ? () => _move(context, ref, u, anyLab: canManage) : null,
+                    onTap: canMove ? () => _move(context, ref, u) : null,
                   ),
                   if (canReport)
                     GroupedRow(
