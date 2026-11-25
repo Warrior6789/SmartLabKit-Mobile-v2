@@ -10,6 +10,7 @@ import '../../core/models.dart';
 import '../../core/theme.dart';
 import '../../core/widgets/common.dart';
 import '../notifications/notifications_screen.dart';
+import 'return_slip_screens.dart';
 
 typedef BorrowQuery = ({String? status, bool overdue});
 
@@ -203,6 +204,15 @@ class BorrowDetailScreen extends ConsumerWidget {
     }
   }
 
+  Future<void> _createReturnSlip(BuildContext context, WidgetRef ref, BorrowRequest r) async {
+    final slipId = await Navigator.of(context).push<String>(
+      CupertinoPageRoute(builder: (_) => CreateReturnSlipScreen(request: r)),
+    );
+    ref.invalidate(borrowDetailProvider(id));
+    if (slipId != null && context.mounted) await context.push('/return-slips/$slipId');
+    ref.invalidate(borrowDetailProvider(id));
+  }
+
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final value = ref.watch(borrowDetailProvider(id));
@@ -272,6 +282,7 @@ class BorrowDetailScreen extends ConsumerWidget {
                   for (final item in r.items)
                     _ItemRow(
                       item,
+                      slip: r.returnSlips.where((s) => s['returnSlipId'] == item.returnSlipId).firstOrNull,
                       onReport: staffActions != null && r.isActiveLoan && item.status == 'Issued' && item.itemCode != null
                           ? () async {
                               await context.push('/issues/new', extra: item.itemCode);
@@ -281,6 +292,27 @@ class BorrowDetailScreen extends ConsumerWidget {
                     ),
                 ],
               ),
+              if (isStudent && r.canCreateReturnSlip && r.returnableItems.isNotEmpty) ...[
+                const SizedBox(height: 16),
+                FilledButton(onPressed: () => _createReturnSlip(context, ref, r), child: const Text('Trả linh kiện')),
+              ],
+              if (r.returnSlips.isNotEmpty) ...[
+                const SectionCaption('Phiếu trả'),
+                GroupedSection(
+                  children: [
+                    for (final s in r.returnSlips)
+                      GroupedRow(
+                        title: s['slipCode'] as String,
+                        subtitle: '${s['itemCount']} món',
+                        trailing: statusText(slipStatusText(s['status'] as String, parseDate(s['appointmentDate']))),
+                        onTap: () async {
+                          await context.push('/return-slips/${s['returnSlipId']}');
+                          ref.invalidate(borrowDetailProvider(id));
+                        },
+                      ),
+                  ],
+                ),
+              ],
               if (isStudent && r.isActiveLoan)
                 SectionFooter('Thiết bị hỏng hoặc mất? Mang tới ${r.labLabel} (mất thì báo nhân viên lab) để được ghi nhận.')
               else if (staffActions != null && r.isActiveLoan)
@@ -342,9 +374,12 @@ class BorrowDetailScreen extends ConsumerWidget {
 }
 
 class _ItemRow extends StatelessWidget {
-  const _ItemRow(this.item, {this.onReport});
+  const _ItemRow(this.item, {this.slip, this.onReport});
 
   final BorrowItem item;
+
+  /// The open return slip this line is on.
+  final Json? slip;
   final VoidCallback? onReport;
 
   @override
@@ -360,7 +395,10 @@ class _ItemRow extends StatelessWidget {
         mainAxisSize: MainAxisSize.min,
         children: [
           // Pending here means not handed over yet: the request itself is already approved.
-          StatusBadge(item.status == 'Pending' ? 'Chờ giao' : item.status),
+          if (slip != null)
+            statusText(slipStatusText(slip!['status'] as String, parseDate(slip!['appointmentDate'])))
+          else
+            StatusBadge(item.status == 'Pending' ? 'Chờ giao' : item.status),
           if (onReport != null)
             CupertinoButton(
               padding: const EdgeInsets.only(left: 8),

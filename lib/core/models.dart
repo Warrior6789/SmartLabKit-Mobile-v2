@@ -217,6 +217,9 @@ class BorrowItem {
   int? get returnedQuantity => json['returnedQuantity'] as int?;
   String? get returnCondition => json['returnCondition'] as String?;
 
+  /// The open return slip this line is on; null when there is none.
+  String? get returnSlipId => json['returnSlipId'] as String?;
+
   bool get isConsumable => trackingType == 'CONSUMABLE';
 }
 
@@ -314,6 +317,13 @@ class BorrowRequest {
 
   bool get canCancel => status == 'Approved' || status == 'Ready';
   bool get isActiveLoan => status == 'Borrowing' || status == 'Overdue';
+
+  /// Return slips of this request, newest first: returnSlipId, slipCode, status, appointmentDate, itemCount.
+  List<Json> get returnSlips => parseList(json['returnSlips'], (j) => j);
+  bool get canCreateReturnSlip => json['canCreateReturnSlip'] as bool? ?? false;
+
+  /// Still out and on no open return slip.
+  List<BorrowItem> get returnableItems => items.where((i) => i.status == 'Issued' && i.returnSlipId == null).toList();
 }
 
 class IssueReport {

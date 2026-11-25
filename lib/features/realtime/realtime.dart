@@ -8,6 +8,7 @@ import 'package:signalr_netcore/signalr_client.dart';
 import '../../core/api/api_client.dart';
 import '../../core/auth/session.dart';
 import '../borrow/borrow_screens.dart';
+import '../borrow/return_slip_screens.dart';
 import '../components/component_photos_screens.dart';
 import '../components/components_screens.dart';
 import '../inventory/audit_screens.dart';
@@ -175,6 +176,8 @@ class RealtimeService with WidgetsBindingObserver {
   void _invalidateBorrows() {
     _ref.invalidate(borrowDetailProvider);
     _ref.invalidate(myBorrowsProvider);
+    _ref.invalidate(returnSlipProvider);
+    _ref.invalidate(labReturnSlipsProvider);
     _ref.invalidate(activeBorrowsProvider);
     _ref.invalidate(staffQueueProvider);
     _ref.invalidate(lecturerOverdueProvider);

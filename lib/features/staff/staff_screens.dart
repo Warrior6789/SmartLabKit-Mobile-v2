@@ -210,6 +210,11 @@ class _StaffQueueScreenState extends ConsumerState<StaffQueueScreen> {
                         ? const CupertinoActivityIndicator()
                         : const Icon(CupertinoIcons.camera_viewfinder, color: AppColors.primary),
                   ),
+                  IconButton(
+                    tooltip: 'Phiếu trả',
+                    onPressed: () => context.push('/return-slips'),
+                    icon: const Icon(CupertinoIcons.arrow_uturn_left_circle, color: AppColors.primary),
+                  ),
                   const NotificationBell(),
                 ],
               ),
@@ -494,9 +499,15 @@ class _HandoverScreenState extends ConsumerState<HandoverScreen> {
 
 /// Record a (possibly partial) return with a Return photo and the condition of each line.
 class ReturnScreen extends ConsumerStatefulWidget {
-  const ReturnScreen({super.key, required this.request});
+  const ReturnScreen({super.key, required this.request, this.slipId, this.planned});
 
   final BorrowRequest request;
+
+  /// The approved return slip the goods were brought for.
+  final String? slipId;
+
+  /// Quantity per line of that slip: only these lines are shown, already marked as returned.
+  final Map<String, int>? planned;
 
   @override
   ConsumerState<ReturnScreen> createState() => _ReturnScreenState();
@@ -524,7 +535,24 @@ class _ReturnScreenState extends ConsumerState<ReturnScreen> {
   bool _saving = false;
 
   BorrowRequest get r => widget.request;
-  List<BorrowItem> get _lines => r.items.where((i) => i.status == 'Issued').toList();
+  List<BorrowItem> get _lines => r.items
+      .where((i) => i.status == 'Issued' && (widget.planned == null || widget.planned!.containsKey(i.id)))
+      .toList();
+
+  @override
+  void initState() {
+    super.initState();
+    final planned = widget.planned;
+    if (planned == null) return;
+    for (final item in _lines) {
+      if (item.isConsumable) {
+        _quantities[item.id] = planned[item.id]!;
+      } else {
+        _conditions[item.id] = 'Good';
+      }
+    }
+    _refreshSuggestions();
+  }
 
   String get _returningKey {
     final ids = {
@@ -624,6 +652,7 @@ class _ReturnScreenState extends ConsumerState<ReturnScreen> {
       await ref.read(apiProvider).post('/api/borrow-requests/${r.id}/return', body: {
         'photoId': _photo!.id,
         'cabinetId': _cabinet?['cabinetId'],
+        if (widget.slipId != null) 'returnSlipId': widget.slipId,
         'lines': lines,
       });
     }, success: 'Đã ghi nhận trả đồ');

@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 
 import '../features/borrow/borrow_screens.dart';
+import '../features/borrow/return_slip_screens.dart';
 import '../features/components/component_photos_screens.dart';
 import '../features/components/components_screens.dart';
 import '../features/inventory/audit_screens.dart';
@@ -62,6 +63,8 @@ final List<RouteBase> featureRoutes = [
     path: '/borrow/:id',
     builder: (_, s) => BorrowDetailScreen(id: s.pathParameters['id']!),
   ),
+  GoRoute(path: '/return-slips', builder: (_, _) => const LabReturnSlipsScreen()),
+  GoRoute(path: '/return-slips/:id', builder: (_, s) => ReturnSlipScreen(id: s.pathParameters['id']!)),
   GoRoute(path: '/issues/mine', builder: (_, _) => const IssueListScreen(mine: true)),
   GoRoute(path: '/issues/all', builder: (_, _) => const IssueListScreen(readOnly: true)),
   GoRoute(
