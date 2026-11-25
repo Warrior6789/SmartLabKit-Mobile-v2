@@ -270,6 +270,7 @@ class BorrowDetailScreen extends ConsumerWidget {
                   // The lab is chosen again when the request is approved.
                   ValueRow('Lab nhận đồ', r.status == 'Pending' ? 'Xác định khi được duyệt' : r.labLabel),
                   ValueRow('Ngày gửi đơn', formatDate(r.requestDate)),
+                  if (r.status == 'Ready' && r.borrowDate != null) ValueRow('Hẹn nhận', formatDate(r.borrowDate)),
                   if (handedOver != null) ValueRow('Ngày nhận đồ', formatDateTime(handedOver)),
                   ValueRow('Hạn trả', formatDate(r.dueDate), color: overdue ? AppColors.danger : null),
                   if (r.returnedAt != null) ValueRow('Ngày trả', formatDateTime(r.returnedAt)),

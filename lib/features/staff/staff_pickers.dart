@@ -343,9 +343,14 @@ class PhotoResultCard extends StatelessWidget {
           Image.network(photo.photoUrl, height: 180, fit: BoxFit.cover),
           GroupedRow(
             title: photo.photoType == 'Issue' ? 'Ảnh giao đồ' : 'Ảnh nhận trả',
-            subtitle: photo.aiSummary,
             trailing: photo.aiResult == null ? null : StatusBadge(photo.aiResult!),
           ),
+          // What the AI read can take several lines: the card, then each component that does not match.
+          if (photo.aiSummary != null)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
+              child: Text(photo.aiSummary!, style: AppText.footnote()),
+            ),
           if (onRetake != null) ...[
             const Divider(indent: 16, height: 0.5),
             CupertinoButton(

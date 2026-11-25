@@ -288,12 +288,43 @@ List<Widget> staffBorrowActions(BuildContext context, WidgetRef ref, BorrowReque
     if (ok) refresh();
   }
 
-  /// The goods were checked: the student is told to come.
+  /// Day the student comes to take the goods: from today to the due date.
+  Future<DateTime?> pickPickupDay() {
+    final now = DateTime.now();
+    final today = DateTime(now.year, now.month, now.day);
+    final due = DateTime(r.dueDate.year, r.dueDate.month, r.dueDate.day);
+    final last = due.isBefore(today) ? DateTime(today.year + 1, today.month, today.day) : due;
+    final current = r.status == 'Ready' ? r.borrowDate : null;
+    final initial = current != null && !current.isBefore(today) && !current.isAfter(last) ? current : today;
+    return pickDate(context, title: 'Ngày hẹn nhận', initial: initial, minimum: today, maximum: last);
+  }
+
+  String dayParam(DateTime d) => '${d.year}-${d.month.toString().padLeft(2, '0')}-${d.day.toString().padLeft(2, '0')}';
+
+  /// The lab moves the pickup day of a request that is ready.
+  Future<void> changePickupDay() async {
+    final day = await pickPickupDay();
+    if (day == null || !context.mounted) return;
+    final ok = await runAction(context, () async {
+      await ref.read(apiProvider).put('/api/borrow-requests/${r.id}/pickup-date', body: {'pickupDate': dayParam(day)});
+    }, success: 'Đã đổi ngày hẹn nhận');
+    if (ok) refresh();
+  }
+
+  /// The goods were checked: the lab picks the day and the student is told to come.
   Future<void> labAccept() async {
-    if (!await confirmAction(context, 'Đã kiểm tra đủ hàng? Sinh viên sẽ được báo đến nhận.', confirm: 'Chấp nhận')) return;
+    final day = await pickPickupDay();
+    if (day == null || !context.mounted) return;
+    if (!await confirmAction(
+      context,
+      'Đã kiểm tra đủ hàng? Sinh viên sẽ được báo đến nhận ngày ${formatDate(day)}.',
+      confirm: 'Chấp nhận',
+    )) {
+      return;
+    }
     if (!context.mounted) return;
     final ok = await runAction(context, () async {
-      await ref.read(apiProvider).post('/api/borrow-requests/${r.id}/lab-accept');
+      await ref.read(apiProvider).post('/api/borrow-requests/${r.id}/lab-accept', body: {'pickupDate': dayParam(day)});
     }, success: 'Đã chấp nhận đơn');
     if (!ok) return;
     refresh();
@@ -353,8 +384,10 @@ List<Widget> staffBorrowActions(BuildContext context, WidgetRef ref, BorrowReque
     ],
     if (r.status == 'Approved')
       FilledButton(onPressed: labAccept, child: const Text('Chấp nhận đơn')),
-    if (r.status == 'Ready')
+    if (r.status == 'Ready') ...[
       FilledButton(onPressed: () => open(HandoverScreen(request: r)), child: const Text('Xác minh và bàn giao')),
+      CupertinoButton(onPressed: changePickupDay, child: const Text('Đổi ngày hẹn nhận')),
+    ],
     if (r.isActiveLoan)
       FilledButton(onPressed: () => open(ReturnScreen(request: r)), child: const Text('Kiểm tra nhận trả')),
     if (r.canCancel) ...[
