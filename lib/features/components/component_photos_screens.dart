@@ -384,7 +384,7 @@ class _ComponentPhotosScreenState extends ConsumerState<ComponentPhotosScreen> {
                 padding: const EdgeInsets.fromLTRB(16, 4, 16, 32),
                 children: [
                   Text(c['componentName'] as String, style: AppText.title().copyWith(fontSize: 24)),
-                  Text('${c['componentCode']} · ${c['categoryName']}', style: AppText.subhead()),
+                  Text('${c['shortCode'] ?? c['componentCode']} · ${c['categoryName']}', style: AppText.subhead()),
                   SectionCaption('${images.length} ảnh'),
                   GridView.count(
                     crossAxisCount: 3,

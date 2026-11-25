@@ -74,7 +74,9 @@ class ComponentSummary {
   final Json json;
 
   String get id => json['componentId'] as String;
-  String get code => json['componentCode'] as String;
+
+  /// Code shown to users; the system code only when there is no short one.
+  String get code => json['shortCode'] as String? ?? json['componentCode'] as String;
   String get name => json['componentName'] as String;
   String get categoryName => json['categoryName'] as String? ?? '';
   String? get imageUrl => json['primaryImageUrl'] as String?;

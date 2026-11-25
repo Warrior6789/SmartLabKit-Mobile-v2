@@ -534,7 +534,7 @@ class ComponentDetailScreen extends ConsumerWidget {
               const SizedBox(height: 16),
               Text(c['componentName'] as String, style: AppText.title().copyWith(fontSize: 24)),
               const SizedBox(height: 2),
-              Text('${c['componentCode']} · ${c['categoryName']}', style: AppText.subhead()),
+              Text('${c['shortCode'] ?? c['componentCode']} · ${c['categoryName']}', style: AppText.subhead()),
               if (showsLabs) ...[
                 const SizedBox(height: 10),
                 Align(
