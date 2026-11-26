@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../core/api/api_client.dart';
+import '../../core/auth/current_user.dart';
 import '../../core/auth/session.dart';
 import '../../core/models.dart';
 import '../../core/theme.dart';
@@ -51,7 +52,9 @@ class AuditsScreen extends ConsumerStatefulWidget {
 }
 
 class _AuditsScreenState extends ConsumerState<AuditsScreen> {
-  String _filter = 'All';
+  // Inventory managers open on the counts waiting for them; lab staff on every count.
+  late String _filter =
+      ref.read(sessionProvider).user?.can(Permissions.inventoryAuditApprove) == true ? 'To approve' : 'All';
 
   void _refresh() {
     ref.invalidate(auditsProvider);
@@ -90,7 +93,9 @@ class _AuditsScreenState extends ConsumerState<AuditsScreen> {
                     onSelected: (f) => setState(() => _filter = f),
                   ),
                 ),
-                IconButton(tooltip: 'Bắt đầu kiểm kê', onPressed: _start, icon: const Icon(CupertinoIcons.plus)),
+                // Only lab staff count; inventory managers review and approve.
+                if (ref.watch(sessionProvider).user?.hasRole(Roles.labStaff) == true)
+                  IconButton(tooltip: 'Bắt đầu kiểm kê', onPressed: _start, icon: const Icon(CupertinoIcons.plus)),
                 const NotificationBell(),
               ]),
             ),
@@ -156,7 +161,11 @@ class AuditDetailScreen extends ConsumerWidget {
       body: AsyncBody<Json>(
         value: value,
         onRefresh: () async => ref.invalidate(auditDetailProvider(id)),
-        builder: (a) => a['status'] == 'InProgress' ? _CountSheet(key: ValueKey(id), audit: a) : _AuditResult(a),
+        builder: (a) {
+          final counts = ref.watch(sessionProvider).user?.hasRole(Roles.labStaff) == true;
+          if (a['status'] == 'InProgress' && counts) return _CountSheet(key: ValueKey(id), audit: a);
+          return _AuditResult(a);
+        },
       ),
     );
   }
@@ -239,7 +248,7 @@ class _CountSheetState extends ConsumerState<_CountSheet> {
         : '${changed.length} vật tư lệch số và ${_missing.length} thiết bị không thấy.';
     final sure = await confirmAction(
       context,
-      'Gửi kết quả kiểm kê? $summary Tồn kho chỉ thay đổi sau khi quản lý kho khác duyệt.',
+      'Gửi kết quả kiểm kê? $summary Tồn kho chỉ thay đổi sau khi quản lý kho duyệt.',
       confirm: 'Gửi',
     );
     if (!sure || !mounted) return;
@@ -377,11 +386,46 @@ class _CountSheetState extends ConsumerState<_CountSheet> {
   }
 }
 
-/// A submitted audit and what it found, or a completed audit and the stock changes it recorded.
-class _AuditResult extends StatelessWidget {
+/// A submitted audit and what it found (the inventory manager approves it or asks for a recount),
+/// or a completed audit and the stock changes it recorded. A count in progress is read-only here.
+class _AuditResult extends ConsumerStatefulWidget {
   const _AuditResult(this.audit);
 
   final Json audit;
+
+  @override
+  ConsumerState<_AuditResult> createState() => _AuditResultState();
+}
+
+class _AuditResultState extends ConsumerState<_AuditResult> {
+  bool _busy = false;
+
+  Json get audit => widget.audit;
+
+  Future<void> _review(String action, Map<String, dynamic> body, String success) async {
+    setState(() => _busy = true);
+    final ok = await runAction(context, () async {
+      await ref.read(apiProvider).post('/api/inventory-audits/${audit['auditId']}/$action', body: body);
+    }, success: success);
+    if (!mounted) return;
+    setState(() => _busy = false);
+    if (ok) {
+      ref.invalidate(auditsProvider);
+      ref.invalidate(openAuditCountProvider);
+      ref.invalidate(auditDetailProvider(audit['auditId'] as String));
+    }
+  }
+
+  Future<void> _approve() async {
+    final sure = await confirmAction(context,
+        'Duyệt kết quả? Tồn kho sẽ được chỉnh theo số đếm, thiết bị không thấy chuyển sang thất lạc.', confirm: 'Duyệt');
+    if (sure) await _review('approve', {'note': null}, 'Đã duyệt kiểm kê');
+  }
+
+  Future<void> _recount() async {
+    final reason = await askText(context, title: 'Yêu cầu đếm lại', label: 'Lý do', confirm: 'Gửi');
+    if (reason != null && reason.trim().isNotEmpty) await _review('recount', {'reason': reason.trim()}, 'Đã yêu cầu đếm lại');
+  }
 
   /// The count waiting for approval, in the shape of the differences recorded later.
   List<Json> _submittedDifferences() => [
@@ -406,6 +450,8 @@ class _AuditResult extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final waiting = audit['status'] == 'Submitted';
+    final counting = audit['status'] == 'InProgress';
+    final canReview = waiting && ref.watch(sessionProvider).user?.can(Permissions.inventoryAuditApprove) == true;
     final differences = waiting ? _submittedDifferences() : parseList(audit['differences'], (j) => j);
     final note = audit['note'] as String?;
     return ListView(
@@ -418,7 +464,23 @@ class _AuditResult extends StatelessWidget {
           ValueRow('Trạng thái', viLabel(_statusLabel(audit['status'] as String))),
           if (note != null && note.isNotEmpty) ValueRow('Ghi chú', note),
         ]),
-        if (waiting) const SectionFooter('Chờ quản lý kho khác duyệt. Tồn kho chưa thay đổi.'),
+        if (waiting) const SectionFooter('Chờ quản lý kho duyệt. Tồn kho chưa thay đổi.'),
+        if (counting) const SectionFooter('Nhân viên lab đang kiểm tủ này. Kết quả hiện ở đây khi họ gửi.'),
+        if (canReview) ...[
+          const SizedBox(height: 12),
+          Row(children: [
+            Expanded(
+              child: OutlinedButton(onPressed: _busy ? null : _recount, child: const Text('Yêu cầu đếm lại')),
+            ),
+            const SizedBox(width: 12),
+            Expanded(
+              child: FilledButton(
+                onPressed: _busy ? null : _approve,
+                child: _busy ? const CupertinoActivityIndicator() : const Text('Duyệt'),
+              ),
+            ),
+          ]),
+        ],
         SectionCaption('Chênh lệch (${differences.length})'),
         GroupedSection(
           children: [

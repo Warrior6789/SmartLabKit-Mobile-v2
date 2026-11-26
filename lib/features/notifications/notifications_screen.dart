@@ -98,7 +98,7 @@ class _NotificationsScreenState extends ConsumerState<NotificationsScreen> {
     }
     if (!mounted) return;
     final staff = ref.read(sessionProvider).user?.area == AppArea.labStaff;
-    openReference(context, n.refType, n.refId, staff: staff);
+    openReference(context, n.refType, n.refId, staff: staff, title: n.title);
   }
 
   Future<void> _readAll() async {
@@ -211,6 +211,7 @@ class _NotificationRow extends StatelessWidget {
     'BorrowExtension' => (CupertinoIcons.clock_fill, AppColors.warning, 'Gia hạn'),
     'Project' => (CupertinoIcons.folder_fill, AppColors.primary, 'Đề tài'),
     'Team' => (CupertinoIcons.person_2_fill, AppColors.indigo, 'Nhóm'),
+    'InventoryAudit' => (CupertinoIcons.checkmark_rectangle_fill, AppColors.warning, 'Kiểm kê'),
     _ => (CupertinoIcons.bell_fill, AppColors.neutral, 'SmartLabKit'),
   };
 

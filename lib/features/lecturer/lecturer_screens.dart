@@ -121,7 +121,7 @@ class LecturerHomeScreen extends ConsumerWidget {
                       stat('Đề tài chờ duyệt', pending?.totalCount, CupertinoIcons.doc_text_fill,
                           AppColors.warning, () => projects('To approve')),
                       const SizedBox(width: 12),
-                      stat('Bài cuối', finals?.totalCount, CupertinoIcons.checkmark_seal_fill,
+                      stat('Nộp cuối kỳ', finals?.totalCount, CupertinoIcons.checkmark_seal_fill,
                           AppColors.success, () => projects('Final review')),
                     ]),
                     const SizedBox(height: 12),
@@ -135,6 +135,9 @@ class LecturerHomeScreen extends ConsumerWidget {
                     ]),
                     const SizedBox(height: 12),
                     Row(children: [
+                      stat('Theo dõi mượn', -1, CupertinoIcons.arrow_right_arrow_left, AppColors.primary,
+                          () => context.push('/lecturer/borrows')),
+                      const SizedBox(width: 12),
                       stat('Báo cáo', -1, CupertinoIcons.chart_bar_alt_fill, AppColors.neutral,
                           () => context.push('/lecturer/reports')),
                     ]),
@@ -892,6 +895,146 @@ class _OverdueCard extends StatelessWidget {
           ),
         ),
       ],
+    );
+  }
+}
+
+// ───────────────────────────── Borrow tracking ─────────────────────────────
+
+/// Borrow requests of the lecturer's classes (`GET /api/borrow-requests/teaching`), up to 300, to follow them.
+final teachingBorrowsProvider = FutureProvider.autoDispose<List<Json>>((ref) async {
+  final api = ref.watch(apiProvider);
+  final items = <Json>[];
+  var page = 1;
+  while (page <= 3) {
+    final batch = await api.getPaged('/api/borrow-requests/teaching', (j) => j, page: page, size: 100);
+    items.addAll(batch.items);
+    if (!batch.hasNext) break;
+    page++;
+  }
+  return items;
+});
+
+/// Where a request stands for the lecturer: step key used to filter, label and colour.
+({String key, String label, Color color}) borrowProgress(Json r) {
+  final status = r['status'] as String? ?? '';
+  final due = parseDate(r['dueDate']);
+  final borrowed = status == 'Borrowing' || status == 'Overdue';
+  if (borrowed && due != null && due.isBefore(DateTime.now())) {
+    final days = DateTime.now().difference(due).inDays;
+    return (key: 'Quá hạn', label: 'Quá hạn ${days < 1 ? 1 : days} ngày', color: AppColors.danger);
+  }
+  switch (status) {
+    case 'Approved':
+      return (key: 'Lab chuẩn bị', label: 'Lab đang chuẩn bị', color: AppColors.warning);
+    case 'Ready':
+      return (key: 'Chờ nhận', label: 'Chờ nhận đồ', color: AppColors.indigo);
+    case 'Borrowing':
+      return (key: 'Đang mượn', label: 'Đang mượn · hạn ${formatDate(due)}', color: AppColors.primary);
+    case 'Returned':
+      return (key: 'Đã trả', label: 'Đã trả', color: AppColors.success);
+    default:
+      return (key: '', label: viLabel(status), color: AppColors.neutral);
+  }
+}
+
+/// Lecturer follows how each team of their classes borrows: preparing, waiting to pick up, borrowing, overdue, returned.
+class TeachingBorrowsScreen extends ConsumerStatefulWidget {
+  const TeachingBorrowsScreen({super.key});
+
+  @override
+  ConsumerState<TeachingBorrowsScreen> createState() => _TeachingBorrowsScreenState();
+}
+
+class _TeachingBorrowsScreenState extends ConsumerState<TeachingBorrowsScreen> {
+  static const _steps = ['Lab chuẩn bị', 'Chờ nhận', 'Đang mượn', 'Quá hạn', 'Đã trả'];
+  String _step = 'Tất cả';
+  String _classCode = '';
+
+  Future<void> _pickClass(List<String> codes) async {
+    final picked = await pickOption<String>(
+      context,
+      title: 'Lớp',
+      options: [
+        const SheetOption('Tất cả lớp', ''),
+        for (final code in codes) SheetOption(code, code),
+      ],
+    );
+    if (picked != null) setState(() => _classCode = picked);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      appBar: AppBar(title: const Text('Theo dõi mượn')),
+      body: AsyncBody<List<Json>>(
+        value: ref.watch(teachingBorrowsProvider),
+        onRefresh: () async => ref.invalidate(teachingBorrowsProvider),
+        builder: (all) {
+          final rows = all
+              .map((r) => (request: r, progress: borrowProgress(r)))
+              .where((row) => row.progress.key.isNotEmpty)
+              .toList();
+          final codes = {for (final row in rows) ?row.request['classCode'] as String?}.toList()..sort();
+          final inClass = rows.where((row) => _classCode.isEmpty || row.request['classCode'] == _classCode).toList();
+          int count(String step) => inClass.where((row) => row.progress.key == step).length;
+          final shown = inClass.where((row) => _step == 'Tất cả' || row.progress.key == _step).toList()
+            ..sort((a, b) {
+              final aLate = a.progress.key == 'Quá hạn';
+              final bLate = b.progress.key == 'Quá hạn';
+              if (aLate != bLate) return aLate ? -1 : 1;
+              final aDue = parseDate(a.request['dueDate']) ?? DateTime(2100);
+              final bDue = parseDate(b.request['dueDate']) ?? DateTime(2100);
+              return aDue.compareTo(bDue);
+            });
+          final labels = ['Tất cả (${inClass.length})', for (final s in _steps) '$s (${count(s)})'];
+          String labelOf(String step) => labels.firstWhere((l) => l.startsWith('$step ('));
+
+          return ListView(
+            padding: const EdgeInsets.only(bottom: 24),
+            children: [
+              FilterBar(
+                labels: labels,
+                selected: labelOf(_step),
+                onSelected: (label) => setState(() => _step = label.substring(0, label.lastIndexOf(' ('))),
+              ),
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 16),
+                child: GroupedSection(
+                  children: [
+                    GroupedRow(
+                      title: 'Lớp',
+                      trailing: Text(_classCode.isEmpty ? 'Tất cả lớp' : _classCode, style: AppText.subhead()),
+                      onTap: () => _pickClass(codes),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(height: 12),
+              if (shown.isEmpty)
+                const EmptyView('Không có đơn mượn nào.', icon: CupertinoIcons.tray)
+              else
+                Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 16),
+                  child: GroupedSection(
+                    children: [
+                      for (final row in shown)
+                        GroupedRow(
+                          title: row.request['teamName'] as String? ?? row.request['requesterName'] as String? ?? '',
+                          subtitle: [row.request['requestCode'], row.request['classCode'], row.request['projectTitle']]
+                              .whereType<String>()
+                              .join(' · '),
+                          trailing: Text(row.progress.label,
+                              style: AppText.footnote(color: row.progress.color).copyWith(fontWeight: FontWeight.w600)),
+                          onTap: () => context.push('/borrow/${row.request['borrowRequestId']}'),
+                        ),
+                    ],
+                  ),
+                ),
+            ],
+          );
+        },
+      ),
     );
   }
 }

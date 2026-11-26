@@ -10,6 +10,7 @@ class CurrentUser {
     required this.studentCode,
     required this.roles,
     required this.permissions,
+    this.mustChangePassword = false,
   });
 
   final String userId;
@@ -22,6 +23,9 @@ class CurrentUser {
   final List<String> roles;
   final List<String> permissions;
 
+  /// The password was set by Admin (manual activation or reset): the app asks for a new one before anything else.
+  final bool mustChangePassword;
+
   factory CurrentUser.fromJson(Map<String, dynamic> json) => CurrentUser(
         userId: json['userId'] as String,
         username: json['username'] as String,
@@ -32,6 +36,7 @@ class CurrentUser {
         studentCode: json['studentCode'] as String?,
         roles: List<String>.from(json['roles'] as List),
         permissions: List<String>.from(json['permissions'] as List),
+        mustChangePassword: json['mustChangePassword'] as bool? ?? false,
       );
 
   bool hasRole(String role) => roles.contains(role);
@@ -84,4 +89,5 @@ class Permissions {
   static const borrowIssue = 'BORROW_ISSUE';
   static const issueResolve = 'ISSUE_RESOLVE';
   static const reportView = 'REPORT_VIEW';
+  static const inventoryAuditApprove = 'INVENTORY_AUDIT_APPROVE';
 }

@@ -31,6 +31,7 @@ final List<RouteBase> featureRoutes = [
   GoRoute(path: '/manage/components', builder: (_, _) => const ManageComponentsScreen()),
   GoRoute(path: '/lecturer/reports', builder: (_, _) => const ReportsScreen()),
   GoRoute(path: '/lecturer/overdue', builder: (_, _) => const OverdueLoansScreen()),
+  GoRoute(path: '/lecturer/borrows', builder: (_, _) => const TeachingBorrowsScreen()),
   GoRoute(
     path: '/components/:id/tutorials/edit',
     pageBuilder: (_, s) => MaterialPage(

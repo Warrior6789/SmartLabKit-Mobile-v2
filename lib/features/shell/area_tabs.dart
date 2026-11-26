@@ -47,6 +47,7 @@ List<AreaTab> areaTabs(AppArea area, ValueChanged<int> openTab) {
         const AreaTab('Tra cứu', CupertinoIcons.search, StaffLookupScreen()),
         const AreaTab('Sự cố', CupertinoIcons.exclamationmark_triangle, IssueListScreen(),
             selectedIcon: CupertinoIcons.exclamationmark_triangle_fill),
+        const AreaTab('Kiểm kê', CupertinoIcons.checkmark_rectangle, AuditsScreen()),
         ...profileTab(),
       ];
     case AppArea.inventory:

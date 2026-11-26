@@ -25,6 +25,8 @@ final routerProvider = Provider<GoRouter>((ref) {
       final path = state.matchedLocation;
       if (session.restoring) return path == '/splash' ? null : '/splash';
       if (!session.isLoggedIn) return _publicPaths.contains(path) ? null : '/login';
+      // A temporary password from Admin must be replaced first.
+      if (session.user?.mustChangePassword == true) return path == '/profile/password' ? null : '/profile/password';
       if (path == '/splash' || path == '/login') return '/';
       return null;
     },

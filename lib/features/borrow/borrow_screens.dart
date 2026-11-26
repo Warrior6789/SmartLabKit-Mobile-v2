@@ -346,25 +346,30 @@ class BorrowDetailScreen extends ConsumerWidget {
                   ],
                 ),
               ],
-              if (r.photos.isNotEmpty) ...[
-                SectionCaption('Ảnh bàn giao', trailing: Text('${r.photos.length}', style: AppText.footnote())),
-                SizedBox(
-                  height: 96,
-                  child: ListView(
-                    scrollDirection: Axis.horizontal,
-                    children: [
-                      for (final p in r.photos)
-                        Padding(
-                          padding: const EdgeInsets.only(right: 8),
-                          child: ClipRRect(
-                            borderRadius: BorderRadius.circular(AppRadius.md),
-                            child: Image.network(p.photoUrl, width: 128, height: 96, fit: BoxFit.cover),
+              for (final group in const [('Issue', 'Ảnh lúc giao đồ'), ('Return', 'Ảnh lúc trả đồ')])
+                if (r.photos.any((p) => p.photoType == group.$1)) ...[
+                  SectionCaption(group.$2,
+                      trailing: Text('${r.photos.where((p) => p.photoType == group.$1).length}', style: AppText.footnote())),
+                  SizedBox(
+                    height: 96,
+                    child: ListView(
+                      scrollDirection: Axis.horizontal,
+                      children: [
+                        for (final p in r.photos.where((p) => p.photoType == group.$1))
+                          Padding(
+                            padding: const EdgeInsets.only(right: 8),
+                            child: GestureDetector(
+                              onTap: () => _showPhoto(context, p.photoUrl),
+                              child: ClipRRect(
+                                borderRadius: BorderRadius.circular(AppRadius.md),
+                                child: Image.network(p.photoUrl, width: 128, height: 96, fit: BoxFit.cover),
+                              ),
+                            ),
                           ),
-                        ),
-                    ],
+                      ],
+                    ),
                   ),
-                ),
-              ],
+                ],
               if (staffActions != null) ...[const SizedBox(height: 20), ...staffActions!(context, ref, r)],
             ],
           );
@@ -372,6 +377,18 @@ class BorrowDetailScreen extends ConsumerWidget {
       ),
     );
   }
+}
+
+/// Full-screen photo, pinch to zoom, tap to close.
+void _showPhoto(BuildContext context, String url) {
+  showDialog<void>(
+    context: context,
+    barrierColor: Colors.black87,
+    builder: (dialog) => GestureDetector(
+      onTap: () => Navigator.pop(dialog),
+      child: InteractiveViewer(child: Center(child: Image.network(url))),
+    ),
+  );
 }
 
 class _ItemRow extends StatelessWidget {

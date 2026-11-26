@@ -40,6 +40,11 @@ final classProjectsProvider = FutureProvider.autoDispose.family<List<Project>, S
   return page.items;
 });
 
+/// Team rules of a class seen by a student: team count and the most teams students may create.
+final teamFormationProvider = FutureProvider.autoDispose.family<Json, String>((ref, classId) async {
+  return await ref.watch(apiProvider).get('/api/classes/$classId/team-formation') as Json;
+});
+
 final invitationsProvider = FutureProvider.autoDispose<List<TeamInvitation>>((ref) {
   return ref.watch(apiProvider).getList('/api/team-invitations/me', TeamInvitation.new);
 });
@@ -353,6 +358,7 @@ class StudentClassDetailScreen extends ConsumerWidget {
     ref.invalidate(classProvider(classId));
     ref.invalidate(myTeamProvider(classId));
     ref.invalidate(classProjectsProvider(classId));
+    ref.invalidate(teamFormationProvider(classId));
   }
 
   Future<void> _createTeam(BuildContext context, WidgetRef ref) async {
@@ -365,6 +371,9 @@ class StudentClassDetailScreen extends ConsumerWidget {
     final classValue = ref.watch(classProvider(classId));
     final teamValue = ref.watch(myTeamProvider(classId));
     final pending = (ref.watch(invitationsProvider).value ?? []).where((i) => i.status == 'Pending').length;
+    final formation = ref.watch(teamFormationProvider(classId)).value;
+    final maxTeams = formation?['maxTeamCount'] as int?;
+    final classHasAllTeams = maxTeams != null && (formation?['teamCount'] as int? ?? 0) >= maxTeams;
     return Scaffold(
       appBar: AppBar(title: Text(classValue.value?.classCode ?? 'Lớp')),
       body: AsyncBody<ClassInfo>(
@@ -406,16 +415,19 @@ class StudentClassDetailScreen extends ConsumerWidget {
                             const Icon(CupertinoIcons.person_3_fill, size: 40, color: Color(0xFFC7C7CC)),
                             const SizedBox(height: 8),
                             Text(
-                              'Bạn chưa có nhóm. Hãy tạo nhóm và mời bạn, hoặc vào nhóm đã mời bạn.',
+                              classHasAllTeams
+                                  ? 'Lớp đã đủ $maxTeams nhóm nên không tạo thêm được. Hãy nhận lời mời vào một nhóm, hoặc chờ giảng viên xếp nhóm.'
+                                  : 'Bạn chưa có nhóm. Hãy tạo nhóm và mời bạn, hoặc vào nhóm đã mời bạn.',
                               textAlign: TextAlign.center,
                               style: AppText.subhead(),
                             ),
                             const SizedBox(height: 14),
-                            FilledButton(
-                              style: FilledButton.styleFrom(minimumSize: const Size.fromHeight(44)),
-                              onPressed: () => _createTeam(context, ref),
-                              child: const Text('Tạo nhóm'),
-                            ),
+                            if (!classHasAllTeams)
+                              FilledButton(
+                                style: FilledButton.styleFrom(minimumSize: const Size.fromHeight(44)),
+                                onPressed: () => _createTeam(context, ref),
+                                child: const Text('Tạo nhóm'),
+                              ),
                             CupertinoButton(
                               onPressed: () async {
                                 await context.push('/team-invitations');
@@ -472,6 +484,7 @@ class _TeamAndProject extends ConsumerWidget {
                 '$members thành viên',
                 if (invited > 0) 'Đã mời $invited',
                 if (iAmLeader) 'Bạn là trưởng nhóm',
+                if (me != null && team.pendingLeaderId == me.studentProfileId) 'Bạn được đề nghị làm trưởng nhóm',
               ].join(' · '),
               onTap: () async {
                 await context.push('/teams/${team.id}');
@@ -565,9 +578,9 @@ class TeamDetailScreen extends ConsumerWidget {
                 await ref
                     .read(apiProvider)
                     .put('/api/teams/$teamId/leader', body: {'studentProfileId': m.studentProfileId});
-              }, 'Đã chuyển trưởng nhóm');
+              }, 'Đã gửi đề nghị, chờ ${m.fullName} xác nhận');
             },
-            child: const Text('Chuyển trưởng nhóm'),
+            child: const Text('Đề nghị làm trưởng nhóm'),
           ),
           CupertinoActionSheetAction(
             isDestructiveAction: true,
@@ -608,6 +621,48 @@ class TeamDetailScreen extends ConsumerWidget {
               const SizedBox(height: 10),
               Text(team.teamName, textAlign: TextAlign.center, style: AppText.title().copyWith(fontSize: 24)),
               Text(team.classCode, textAlign: TextAlign.center, style: AppText.subhead()),
+              if (me != null && team.pendingLeaderId == me.studentProfileId) ...[
+                const SectionCaption('Đề nghị làm trưởng nhóm'),
+                GroupedSection(
+                  children: [
+                    Padding(
+                      padding: const EdgeInsets.all(16),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          Text('Bạn được đề nghị làm trưởng nhóm ${team.teamName}.', style: AppText.body()),
+                          const SizedBox(height: 12),
+                          Row(
+                            children: [
+                              Expanded(
+                                child: OutlinedButton(
+                                  onPressed: () => _act(context, ref, () async {
+                                    await ref
+                                        .read(apiProvider)
+                                        .post('/api/teams/$teamId/leader/respond', body: {'decision': 'Rejected'});
+                                  }, 'Đã từ chối làm trưởng nhóm'),
+                                  child: const Text('Từ chối'),
+                                ),
+                              ),
+                              const SizedBox(width: 12),
+                              Expanded(
+                                child: FilledButton(
+                                  onPressed: () => _act(context, ref, () async {
+                                    await ref
+                                        .read(apiProvider)
+                                        .post('/api/teams/$teamId/leader/respond', body: {'decision': 'Accepted'});
+                                  }, 'Bạn đã là trưởng nhóm'),
+                                  child: const Text('Nhận'),
+                                ),
+                              ),
+                            ],
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
+              ],
               SectionCaption('Thành viên', trailing: Text('${accepted.length}', style: AppText.footnote())),
               GroupedSection(
                 dividerIndent: 60,
@@ -636,8 +691,10 @@ class TeamDetailScreen extends ConsumerWidget {
                     ),
                 ],
               ),
-              if (iAmLeader && accepted.length > 1)
-                const SectionFooter('Bấm vào thành viên để chuyển trưởng nhóm hoặc xóa.'),
+              if (iAmLeader && team.pendingLeaderFullName != null)
+                SectionFooter('Đang chờ ${team.pendingLeaderFullName} xác nhận làm trưởng nhóm.')
+              else if (iAmLeader && accepted.length > 1)
+                const SectionFooter('Bấm vào thành viên để đề nghị làm trưởng nhóm hoặc xóa.'),
               if (pending.isNotEmpty) ...[
                 SectionCaption('Lời mời đang chờ', trailing: Text('${pending.length}', style: AppText.footnote())),
                 GroupedSection(

@@ -2,7 +2,7 @@ import 'package:flutter/widgets.dart';
 import 'package:go_router/go_router.dart';
 
 /// Opens the screen a notification points to (`refType` / `refId` from the API).
-void openReference(BuildContext context, String? refType, String? refId, {bool staff = false}) {
+void openReference(BuildContext context, String? refType, String? refId, {bool staff = false, String title = ''}) {
   if (refId == null) return;
   switch (refType) {
     case 'BorrowRequest':
@@ -14,7 +14,15 @@ void openReference(BuildContext context, String? refType, String? refId, {bool s
       context.push('/projects/$refId');
       break;
     case 'Team':
-      context.push('/team-invitations');
+      // Only an invitation goes to someone outside the team; leader hand-over and member changes open the team.
+      if (title.contains('mời bạn vào')) {
+        context.push('/team-invitations');
+      } else {
+        context.push('/teams/$refId');
+      }
+      break;
+    case 'InventoryAudit':
+      context.push('/inventory/audits/$refId');
       break;
   }
 }

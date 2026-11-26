@@ -44,6 +44,10 @@ class Team {
   String get classCode => json['classCode'] as String;
   String get teamName => json['teamName'] as String;
   String get leaderId => json['leaderId'] as String;
+
+  /// Member asked to become the leader; the leader changes only once they accept.
+  String? get pendingLeaderId => json['pendingLeaderId'] as String?;
+  String? get pendingLeaderFullName => json['pendingLeaderFullName'] as String?;
   bool get isReadyForProject => json['isReadyForProject'] as bool;
   List<TeamMember> get members => parseList(json['members'], TeamMember.new);
 

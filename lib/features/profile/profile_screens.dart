@@ -476,11 +476,16 @@ class _ChangePasswordScreenState extends ConsumerState<ChangePasswordScreen> {
       _saving = true;
       _error = null;
     });
+    final forced = ref.read(sessionProvider).user?.mustChangePassword == true;
     try {
       await ref.read(sessionProvider.notifier).changePassword(_current.text, _new.text);
       if (!mounted) return;
       showMessage(context, 'Đổi mật khẩu thành công');
-      closePage(context);
+      if (forced) {
+        context.go('/');
+      } else {
+        closePage(context);
+      }
     } on ApiException catch (e) {
       setState(() => _error = e);
     } finally {
@@ -490,9 +495,19 @@ class _ChangePasswordScreenState extends ConsumerState<ChangePasswordScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final forced = ref.watch(sessionProvider).user?.mustChangePassword == true;
     return Scaffold(
       appBar: AppBar(
         title: const Text('Đổi mật khẩu'),
+        automaticallyImplyLeading: !forced,
+        leading: forced
+            ? CupertinoButton(
+                padding: EdgeInsets.zero,
+                onPressed: () => ref.read(sessionProvider.notifier).logout(),
+                child: Text('Đăng xuất', style: AppText.body(color: AppColors.primary)),
+              )
+            : null,
+        leadingWidth: forced ? 100 : null,
         actions: [_saveAction(saving: _saving, onPressed: _save)],
       ),
       body: Form(
@@ -501,11 +516,16 @@ class _ChangePasswordScreenState extends ConsumerState<ChangePasswordScreen> {
           padding: const EdgeInsets.fromLTRB(16, 12, 16, 32),
           keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
           children: [
+            if (forced)
+              const Padding(
+                padding: EdgeInsets.fromLTRB(4, 0, 4, 12),
+                child: Text('Bạn đang dùng mật khẩu tạm do Admin cấp. Hãy đặt mật khẩu mới của riêng bạn để tiếp tục.'),
+              ),
             if (_error != null && _error!.errors.isEmpty) _errorBanner(_error!.message),
             GroupedSection(
               children: [
                 _FieldRow(
-                  label: 'Hiện tại',
+                  label: forced ? 'Mật khẩu tạm' : 'Hiện tại',
                   controller: _current,
                   hint: 'Bắt buộc',
                   obscure: true,
