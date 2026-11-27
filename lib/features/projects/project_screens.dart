@@ -773,9 +773,24 @@ class _ProjectFormScreenState extends ConsumerState<ProjectFormScreen> {
     });
   }
 
+  /// Class of the project, so the picker shows only the list of the course's lab.
+  Future<String?> _classId() async {
+    try {
+      if (widget.projectId != null) {
+        return (await ref.read(projectDetailProvider(widget.projectId!).future)).json['classId'] as String?;
+      }
+      if (widget.teamId != null) return (await ref.read(teamProvider(widget.teamId!).future)).classId;
+    } on ApiException {
+      return null;
+    }
+    return null;
+  }
+
   Future<void> _pickComponent() async {
+    final classId = await _classId();
+    if (!mounted) return;
     final picked = await Navigator.of(context).push<ComponentSummary>(
-        MaterialPageRoute(builder: (_) => const ComponentCatalogScreen(pickMode: true, keptByLab: true)));
+        MaterialPageRoute(builder: (_) => ComponentCatalogScreen(pickMode: true, keptByLab: true, classId: classId)));
     if (picked != null) _addComponent(picked.id, picked.code, picked.name, 1);
   }
 
@@ -1213,8 +1228,15 @@ class _SupplementaryBorrowScreenState extends ConsumerState<SupplementaryBorrowS
   }
 
   Future<void> _pickComponent() async {
+    String? classId;
+    try {
+      classId = (await ref.read(projectDetailProvider(widget.projectId).future)).json['classId'] as String?;
+    } on ApiException {
+      classId = null;
+    }
+    if (!mounted) return;
     final picked = await Navigator.of(context).push<ComponentSummary>(
-        MaterialPageRoute(builder: (_) => const ComponentCatalogScreen(pickMode: true, keptByLab: true)));
+        MaterialPageRoute(builder: (_) => ComponentCatalogScreen(pickMode: true, keptByLab: true, classId: classId)));
     if (picked == null) return;
     final existing = _components.where((c) => c.componentId == picked.id).firstOrNull;
     setState(() {

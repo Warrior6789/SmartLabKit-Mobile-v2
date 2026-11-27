@@ -64,7 +64,7 @@ class _ManageComponentsScreenState extends ConsumerState<ManageComponentsScreen>
 
   @override
   Widget build(BuildContext context) {
-    final q = (search: _query, categoryId: _categoryId, keptByLab: false);
+    final q = (search: _query, categoryId: _categoryId, keptByLab: false, classId: null);
     final value = ref.watch(manageComponentsProvider(q));
     final categories = ref.watch(categoriesProvider).value ?? [];
     // Same grid / list choice as the catalog of the other roles.
