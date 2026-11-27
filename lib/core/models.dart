@@ -92,6 +92,9 @@ class ComponentSummary {
 
   /// What can still be borrowed, after the stock held for approved requests.
   int get borrowableQuantity => json['borrowableQuantity'] as int? ?? availableQuantity;
+
+  /// Labs that take in this component; a stock receipt only goes to one of them.
+  List<String> get roomCodes => [for (final c in json['roomCodes'] as List? ?? const []) c as String];
 }
 
 /// Lab + cabinet. A standard cabinet code already holds the lab code (LAB-01-T02), so only the cabinet shows;

@@ -29,7 +29,7 @@ final categoriesProvider = FutureProvider.autoDispose<List<CategoryInfo>>((ref) 
       .getList('/api/categories', (j) => CategoryInfo(j['categoryId'] as String, j['categoryName'] as String));
 });
 
-typedef ComponentQuery = ({String search, String? categoryId, bool inStock});
+typedef ComponentQuery = ({String search, String? categoryId, bool keptByLab});
 
 /// First page of the catalog; [PagedList] loads the rest on scroll.
 final componentsProvider = FutureProvider.autoDispose.family<Paged<ComponentSummary>, ComponentQuery>((ref, query) {
@@ -39,7 +39,7 @@ final componentsProvider = FutureProvider.autoDispose.family<Paged<ComponentSumm
 Future<Paged<ComponentSummary>> _loadComponents(ApiClient api, ComponentQuery query, int page) => api.getPaged(
   '/api/components',
   ComponentSummary.new,
-  query: {'search': query.search, 'categoryId': query.categoryId, 'inStock': query.inStock ? true : null, 'isActive': true},
+  query: {'search': query.search, 'categoryId': query.categoryId, 'keptByLab': query.keptByLab ? true : null, 'isActive': true},
   page: page,
   size: kPageSize,
 );
@@ -71,13 +71,13 @@ final catalogListViewProvider = NotifierProvider<CatalogListViewNotifier, bool>(
 
 /// Catalog in the App Store style: live search, category capsules and a photo grid, or a compact list.
 class ComponentCatalogScreen extends ConsumerStatefulWidget {
-  const ComponentCatalogScreen({super.key, this.pickMode = false, this.inStock = false});
+  const ComponentCatalogScreen({super.key, this.pickMode = false, this.keptByLab = false});
 
   /// When true, tapping a component returns it to the caller instead of opening the detail.
   final bool pickMode;
 
   /// Picking for a project: only components some lab keeps, so they can be borrowed.
-  final bool inStock;
+  final bool keptByLab;
 
   @override
   ConsumerState<ComponentCatalogScreen> createState() => _ComponentCatalogScreenState();
@@ -114,7 +114,7 @@ class _ComponentCatalogScreenState extends ConsumerState<ComponentCatalogScreen>
 
   @override
   Widget build(BuildContext context) {
-    final query = (search: _query, categoryId: _categoryId, inStock: widget.inStock);
+    final query = (search: _query, categoryId: _categoryId, keptByLab: widget.keptByLab);
     final value = ref.watch(componentsProvider(query));
     final categories = ref.watch(categoriesProvider).value ?? [];
     final asList = ref.watch(catalogListViewProvider);
