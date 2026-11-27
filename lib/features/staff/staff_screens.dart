@@ -31,6 +31,16 @@ Future<Paged<BorrowRequest>> _loadQueue(ApiClient api, StaffQuery q, int page) {
   );
 }
 
+/// Open requests matching the search that belong to another lab, so a student at the wrong lab is sent to the right one.
+final otherLabsProvider = FutureProvider.autoDispose.family<List<Json>, String>((ref, search) {
+  if (search.isEmpty) return Future.value(const <Json>[]);
+  return ref.watch(apiProvider).getList('/api/borrow-requests/other-labs', (j) => j, query: {'search': search});
+});
+
+String _otherLabText(Json m) =>
+    'Đơn ${m['requestCode']}${m['studentCode'] == null ? '' : ' của ${m['studentCode']}'} thuộc ${m['roomCode']} · '
+    '${m['roomName']}. Hướng dẫn sinh viên qua ${m['roomCode']}.';
+
 const _queueTabs = <String, ({String? status, bool overdue})>{
   'Pending': (status: 'Pending', overdue: false),
   'Approved': (status: 'Approved', overdue: false),
@@ -145,7 +155,13 @@ class _StaffQueueScreenState extends ConsumerState<StaffQueueScreen> {
           return;
         }
       }
-      showMessage(context, 'Không có đơn đang xử lý của $code tại lab này');
+      final others = await ref.read(otherLabsProvider(code).future);
+      if (!mounted) return;
+      if (others.isNotEmpty) {
+        showMessage(context, _otherLabText(others.first), error: true);
+      } else {
+        showMessage(context, 'Không có đơn đang xử lý của $code tại lab này');
+      }
     } on ApiException catch (e) {
       if (mounted) showMessage(context, e.message, error: true);
     }
@@ -233,9 +249,14 @@ class _StaffQueueScreenState extends ConsumerState<StaffQueueScreen> {
                 onRefresh: () async => ref.invalidate(staffQueueProvider(query)),
                 builder: (page) => page.items.isEmpty
                     ? ListView(
-                        children: const [
-                          SizedBox(height: 60),
-                          EmptyView('Không có đơn mượn', icon: CupertinoIcons.tray),
+                        children: [
+                          const SizedBox(height: 60),
+                          const EmptyView('Không có đơn mượn', icon: CupertinoIcons.tray),
+                          for (final m in ref.watch(otherLabsProvider(_search)).value ?? const <Json>[])
+                            Padding(
+                              padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
+                              child: SectionFooter(_otherLabText(m)),
+                            ),
                         ],
                       )
                     : PagedList<BorrowRequest>(
