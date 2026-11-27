@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:dio/dio.dart';
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/cupertino.dart';
@@ -65,7 +67,23 @@ class ProjectDetailScreen extends ConsumerWidget {
     if (sent == true) _refresh(ref);
   }
 
-  Future<void> _approveProject(BuildContext context, WidgetRef ref, {required bool extra}) async {
+  /// A project borrows from each lab in its own request, and the lecturer decides them one by one.
+  /// Returns null when the lecturer closed the choice; an empty string when there is no request to pick.
+  Future<String?> _pickPendingRequest(BuildContext context, Project p) async {
+    final pending = p.borrowRequests.where((b) => b.status == 'Pending').toList();
+    if (pending.isEmpty) return '';
+    if (pending.length == 1) return pending.first.id;
+    return pickOption<String>(
+      context,
+      title: 'Chọn đơn cần duyệt',
+      message: 'Mỗi lab một đơn, duyệt hoặc từ chối riêng từng đơn',
+      options: [for (final b in pending) SheetOption('${b.requestCode} · ${b.roomCode}', b.id)],
+    );
+  }
+
+  Future<void> _approveProject(BuildContext context, WidgetRef ref, Project p, {required bool extra}) async {
+    final requestId = await _pickPendingRequest(context, p);
+    if (requestId == null || !context.mounted) return;
     final comment = await askText(
       context,
       title: extra ? 'Duyệt đơn mượn thêm' : 'Duyệt đề tài',
@@ -78,13 +96,15 @@ class ProjectDetailScreen extends ConsumerWidget {
       context,
       ref,
       '/api/projects/$id/approve',
-      extra ? 'Đã duyệt đơn mượn thêm' : 'Đã duyệt project',
-      body: {'comment': comment.isEmpty ? null : comment},
+      extra ? 'Đã duyệt đơn mượn thêm' : 'Đã duyệt đơn mượn',
+      body: {'comment': comment.isEmpty ? null : comment, 'borrowRequestId': requestId.isEmpty ? null : requestId},
       leave: true,
     );
   }
 
-  Future<void> _rejectProject(BuildContext context, WidgetRef ref, {required bool extra}) async {
+  Future<void> _rejectProject(BuildContext context, WidgetRef ref, Project p, {required bool extra}) async {
+    final requestId = await _pickPendingRequest(context, p);
+    if (requestId == null || !context.mounted) return;
     final reason = await askText(
       context,
       title: extra ? 'Từ chối đơn mượn thêm' : 'Từ chối đề tài',
@@ -96,8 +116,8 @@ class ProjectDetailScreen extends ConsumerWidget {
       context,
       ref,
       '/api/projects/$id/reject',
-      extra ? 'Đã từ chối đơn mượn thêm' : 'Đã từ chối project',
-      body: {'reason': reason},
+      extra ? 'Đã từ chối đơn mượn thêm' : 'Đã từ chối đơn mượn',
+      body: {'reason': reason, 'borrowRequestId': requestId.isEmpty ? null : requestId},
       leave: true,
     );
   }
@@ -218,12 +238,12 @@ class ProjectDetailScreen extends ConsumerWidget {
               foregroundColor: AppColors.danger,
               backgroundColor: AppColors.danger.withValues(alpha: 0.1),
             ),
-            onPressed: () => _rejectProject(context, ref, extra: p.status == 'Approved'),
+            onPressed: () => _rejectProject(context, ref, p, extra: p.status == 'Approved'),
             child: const Text('Từ chối'),
           ),
           FilledButton(
             style: FilledButton.styleFrom(backgroundColor: AppColors.success),
-            onPressed: () => _approveProject(context, ref, extra: p.status == 'Approved'),
+            onPressed: () => _approveProject(context, ref, p, extra: p.status == 'Approved'),
             child: const Text('Duyệt'),
           ),
         ]);
@@ -751,8 +771,8 @@ class _ProjectFormScreenState extends ConsumerState<ProjectFormScreen> {
   }
 
   Future<void> _pickComponent() async {
-    final picked = await Navigator.of(context)
-        .push<ComponentSummary>(MaterialPageRoute(builder: (_) => const ComponentCatalogScreen(pickMode: true)));
+    final picked = await Navigator.of(context).push<ComponentSummary>(
+        MaterialPageRoute(builder: (_) => const ComponentCatalogScreen(pickMode: true, keptByLab: true)));
     if (picked != null) _addComponent(picked.id, picked.code, picked.name, 1);
   }
 
@@ -1190,8 +1210,8 @@ class _SupplementaryBorrowScreenState extends ConsumerState<SupplementaryBorrowS
   }
 
   Future<void> _pickComponent() async {
-    final picked = await Navigator.of(context)
-        .push<ComponentSummary>(MaterialPageRoute(builder: (_) => const ComponentCatalogScreen(pickMode: true)));
+    final picked = await Navigator.of(context).push<ComponentSummary>(
+        MaterialPageRoute(builder: (_) => const ComponentCatalogScreen(pickMode: true, keptByLab: true)));
     if (picked == null) return;
     final existing = _components.where((c) => c.componentId == picked.id).firstOrNull;
     setState(() {
@@ -1317,9 +1337,101 @@ class _SupplementaryBorrowScreenState extends ConsumerState<SupplementaryBorrowS
                       ),
                   ],
           ),
-          const SectionFooter('Giảng viên của lớp sẽ duyệt đơn này. Danh sách đã duyệt giữ nguyên.'),
+          if (_components.isNotEmpty)
+            _BorrowPreview(
+              key: ValueKey(_components.map((c) => '${c.componentId}:${c.quantity}').join('|')),
+              projectId: widget.projectId,
+              lines: [for (final c in _components) {'componentId': c.componentId, 'quantity': c.quantity}],
+            ),
+          const SectionFooter('Giảng viên của lớp duyệt từng đơn. Danh sách đã duyệt giữ nguyên.'),
         ],
       ),
+    );
+  }
+}
+
+/// What sending would create: one borrow request per lab, each approved and handed over on its own.
+/// [lines] = the supplementary lines being written; null = the saved project components.
+class _BorrowPreview extends ConsumerStatefulWidget {
+  const _BorrowPreview({super.key, required this.projectId, this.lines});
+
+  final String projectId;
+  final List<Json>? lines;
+
+  @override
+  ConsumerState<_BorrowPreview> createState() => _BorrowPreviewState();
+}
+
+class _BorrowPreviewState extends ConsumerState<_BorrowPreview> {
+  Timer? _debounce;
+  Json? _preview;
+  String? _error;
+
+  @override
+  void initState() {
+    super.initState();
+    _debounce = Timer(const Duration(milliseconds: 400), _load);
+  }
+
+  @override
+  void dispose() {
+    _debounce?.cancel();
+    super.dispose();
+  }
+
+  Future<void> _load() async {
+    try {
+      final data = await ref
+          .read(apiProvider)
+          .post('/api/projects/${widget.projectId}/borrow-preview', body: {'components': widget.lines ?? const []}) as Json;
+      if (mounted) setState(() => _preview = data);
+    } on ApiException catch (e) {
+      if (mounted) setState(() => _error = e.message);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final problem = (_preview?['problem'] as String?) ?? _error;
+    if (problem != null) {
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          const SectionCaption('Đơn mượn sẽ tạo'),
+          GroupedSection(children: [
+            GroupedRow(
+              leading: const SettingsIcon(CupertinoIcons.exclamationmark_triangle_fill, AppColors.danger),
+              title: problem,
+              titleColor: AppColors.danger,
+            ),
+          ]),
+        ],
+      );
+    }
+    if (_preview == null) {
+      return const Padding(padding: EdgeInsets.all(16), child: Center(child: CupertinoActivityIndicator()));
+    }
+    final labs = [for (final l in _preview!['labs'] as List? ?? const []) l as Json];
+    if (labs.isEmpty) return const SizedBox.shrink();
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        SectionCaption(labs.length == 1 ? 'Sẽ tạo 1 đơn mượn' : 'Sẽ tạo ${labs.length} đơn mượn, mỗi lab duyệt và giao riêng'),
+        GroupedSection(
+          dividerIndent: 58,
+          children: [
+            for (final lab in labs)
+              GroupedRow(
+                leading: const SettingsIcon(CupertinoIcons.building_2_fill, AppColors.primary),
+                title: '${lab['roomCode']} · ${lab['roomName']}',
+                subtitle: [
+                  for (final line in lab['lines'] as List? ?? const [])
+                    '${(line as Json)['componentName']} ×${line['quantity']}',
+                ].join(', '),
+              ),
+          ],
+        ),
+      ],
     );
   }
 }
@@ -1632,6 +1744,7 @@ class _SubmitProjectScreenState extends ConsumerState<SubmitProjectScreen> {
           ),
           if (_hasComponents) ...[
             _BorrowDeadline(projectId: p.id),
+            _BorrowPreview(projectId: p.id),
           ],
           const SectionCaption('Danh sách kiểm tra'),
           GroupedSection(

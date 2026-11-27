@@ -15,7 +15,7 @@ import 'inventory_widgets.dart';
 
 const _statusFilters = {'All': null, 'In progress': 'InProgress', 'To approve': 'Submitted', 'Completed': 'Completed'};
 
-/// Same limit as the server (AdjustConsumableStockRequestValidator.MaxQuantity).
+/// Same limit as the server (AuditConsumableCountRequestValidator.MaxQuantity).
 const _maxCount = 1000000;
 
 String _statusLabel(String status) => switch (status) {

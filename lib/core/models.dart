@@ -92,6 +92,9 @@ class ComponentSummary {
 
   /// What can still be borrowed, after the stock held for approved requests.
   int get borrowableQuantity => json['borrowableQuantity'] as int? ?? availableQuantity;
+
+  /// Labs that take in this component; a stock receipt only goes to one of them.
+  List<String> get roomCodes => [for (final c in json['roomCodes'] as List? ?? const []) c as String];
 }
 
 String trackingLabel(String type) {
@@ -99,7 +102,7 @@ String trackingLabel(String type) {
     case 'CONSUMABLE':
       return 'Tiêu hao';
     case 'REUSABLE':
-      return 'Dùng lại';
+      return 'Tái sử dụng';
     case 'HIGH_VALUE':
       return 'Giá trị cao';
     default:
@@ -176,6 +179,7 @@ class Project {
   String? get teamId => json['teamId'] as String?;
   String? get teamName => json['teamName'] as String?;
   String? get classCode => json['classCode'] as String?;
+  String? get classId => json['classId'] as String?;
   String get ownerName => json['ownerName'] as String;
   int get componentCount => (json['componentCount'] as int?) ?? components.length;
   DateTime? get submittedAt => parseDate(json['submittedAt']);

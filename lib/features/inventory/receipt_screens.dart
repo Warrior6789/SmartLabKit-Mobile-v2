@@ -553,16 +553,29 @@ class _LineFormScreenState extends ConsumerState<_LineFormScreen> {
 
   Future<void> _pickComponent() async {
     final picked = await Navigator.of(context).push<ComponentSummary>(
-      MaterialPageRoute(builder: (_) => const _ComponentPickerScreen()),
+      MaterialPageRoute(builder: (_) => _ComponentPickerScreen(roomId: _cabinet?['roomId'] as String?)),
     );
     if (picked == null) return;
     _component = picked;
+    _error = _labProblem(picked, _cabinet);
     _syncUnits();
   }
 
   Future<void> _pickCabinet() async {
     final cabinet = await pickRoomCabinet(context, ref, title: 'Cất vào tủ');
-    if (cabinet != null) setState(() => _cabinet = cabinet);
+    if (cabinet != null) {
+      setState(() {
+        _cabinet = cabinet;
+        _error = _component == null ? null : _labProblem(_component!, cabinet);
+      });
+    }
+  }
+
+  /// A lab only takes in the components on its list (web: Phòng lab → Linh kiện).
+  String? _labProblem(ComponentSummary component, Json? cabinet) {
+    final roomCode = cabinet?['roomCode'] as String?;
+    if (roomCode == null || component.roomCodes.contains(roomCode)) return null;
+    return '$roomCode không nhận ${component.name}. Chọn tủ của lab khác hoặc nhờ quản lý kho thêm vào danh sách lab';
   }
 
   Future<void> _pickWarranty(_Unit unit) async {
@@ -580,6 +593,8 @@ class _LineFormScreenState extends ConsumerState<_LineFormScreen> {
   void _done() {
     final quantity = int.tryParse(_quantity.text);
     final price = int.tryParse(_price.text);
+    final labProblem = _component == null ? null : _labProblem(_component!, _cabinet);
+    if (labProblem != null) return setState(() => _error = labProblem);
     final problem = _component == null
         ? 'Chọn linh kiện'
         : _cabinet == null
@@ -694,7 +709,10 @@ class _UnitFields extends StatelessWidget {
 
 /// Search the catalog and return the chosen component.
 class _ComponentPickerScreen extends ConsumerStatefulWidget {
-  const _ComponentPickerScreen();
+  const _ComponentPickerScreen({this.roomId});
+
+  /// Lab of the chosen cabinet: only the components it takes in.
+  final String? roomId;
 
   @override
   ConsumerState<_ComponentPickerScreen> createState() => _ComponentPickerScreenState();
@@ -719,7 +737,8 @@ class _ComponentPickerScreenState extends ConsumerState<_ComponentPickerScreen> 
 
   Future<Paged<ComponentSummary>> _load(int page) => ref
       .read(apiProvider)
-      .getPaged('/api/components', ComponentSummary.new, query: {'search': _query}, page: page, size: kPageSize);
+      .getPaged('/api/components', ComponentSummary.new,
+          query: {'search': _query, 'roomId': widget.roomId}, page: page, size: kPageSize);
 
   @override
   Widget build(BuildContext context) {

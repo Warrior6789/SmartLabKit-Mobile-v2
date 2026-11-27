@@ -180,6 +180,8 @@ class PendingProjectRow extends StatelessWidget {
   Widget build(BuildContext context) {
     final supplementary = p['isSupplementary'] as bool;
     final highValue = p['hasHighValue'] == true;
+    final room = p['roomCode'] as String?;
+    final siblings = p['pendingRequestCount'] as int? ?? 1;
     return GroupedRow(
       leading: SettingsIcon(
         supplementary ? CupertinoIcons.plus_square_fill : CupertinoIcons.doc_text_fill,
@@ -187,6 +189,7 @@ class PendingProjectRow extends StatelessWidget {
       ),
       title: p['title'] as String,
       subtitle: [
+        if (room != null) siblings > 1 ? 'Đơn $room (đề tài có $siblings đơn: ${p['pendingRoomCodes'] ?? ''})' : 'Đơn $room',
         p['teamName'],
         p['classCode'],
         '${p['componentCount']} linh kiện',
