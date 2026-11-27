@@ -775,7 +775,7 @@ class _ProjectFormScreenState extends ConsumerState<ProjectFormScreen> {
 
   Future<void> _pickComponent() async {
     final picked = await Navigator.of(context).push<ComponentSummary>(
-        MaterialPageRoute(builder: (_) => const ComponentCatalogScreen(pickMode: true, keptByLab: true)));
+        MaterialPageRoute(builder: (_) => const ComponentCatalogScreen(pickMode: true, inStock: true)));
     if (picked != null) _addComponent(picked.id, picked.code, picked.name, 1);
   }
 
@@ -1214,7 +1214,7 @@ class _SupplementaryBorrowScreenState extends ConsumerState<SupplementaryBorrowS
 
   Future<void> _pickComponent() async {
     final picked = await Navigator.of(context).push<ComponentSummary>(
-        MaterialPageRoute(builder: (_) => const ComponentCatalogScreen(pickMode: true, keptByLab: true)));
+        MaterialPageRoute(builder: (_) => const ComponentCatalogScreen(pickMode: true, inStock: true)));
     if (picked == null) return;
     final existing = _components.where((c) => c.componentId == picked.id).firstOrNull;
     setState(() {

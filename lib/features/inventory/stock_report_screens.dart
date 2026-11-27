@@ -49,7 +49,7 @@ class WarrantyRow extends StatelessWidget {
       title: '${w['componentName']} · ${w['itemCode']}',
       subtitle: [
         if (w['serialNumber'] != null) 'S/N ${w['serialNumber']}',
-        '${w['roomCode']} / ${w['cabinetCode']}',
+        locationLabel(w['roomCode'] as String?, w['cabinetCode'] as String?),
         'hết hạn ${formatDate(parseDate(w['warrantyExpiresAt']))}',
       ].join(' · '),
       trailing: Text(days <= 0 ? 'today' : '$days ngày', style: AppText.headline(color: color)),

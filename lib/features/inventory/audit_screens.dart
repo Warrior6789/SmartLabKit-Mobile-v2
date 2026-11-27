@@ -121,7 +121,7 @@ class _AuditsScreenState extends ConsumerState<AuditsScreen> {
                                     CupertinoIcons.checkmark_rectangle_fill,
                                     a['status'] == 'InProgress' ? AppColors.warning : AppColors.success,
                                   ),
-                                  title: '${a['cabinetCode']} · ${a['roomCode']}',
+                                  title: locationLabel(a['roomCode'] as String?, a['cabinetCode'] as String?),
                                   subtitle: [
                                     formatDate(parseDate(a['auditDate'])),
                                     a['auditorName'] as String,
@@ -157,7 +157,7 @@ class AuditDetailScreen extends ConsumerWidget {
     final value = ref.watch(auditDetailProvider(id));
     final audit = value.value;
     return Scaffold(
-      appBar: AppBar(title: Text(audit == null ? 'Kiểm kê' : '${audit['cabinetCode']} · ${audit['roomCode']}')),
+      appBar: AppBar(title: Text(audit == null ? 'Kiểm kê' : locationLabel(audit['roomCode'] as String?, audit['cabinetCode'] as String?))),
       body: AsyncBody<Json>(
         value: value,
         onRefresh: () async => ref.invalidate(auditDetailProvider(id)),

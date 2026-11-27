@@ -274,7 +274,7 @@ class IssueDetailScreen extends ConsumerWidget {
                   if (issue.itemCode != null) ValueRow('Thiết bị', issue.itemCode!),
                   if (item?['serialNumber'] != null) ValueRow('Số serial', item!['serialNumber'] as String),
                   if (item != null)
-                    ValueRow('Vị trí', [item['roomCode'], item['cabinetCode']].whereType<String>().join(' · ')),
+                    ValueRow('Vị trí', locationLabel(item['roomCode'] as String?, item['cabinetCode'] as String?)),
                   ValueRow('Người ghi nhận', issue.reportedByName ?? '—'),
                   ValueRow('Thời gian', formatDateTime(issue.createdAt)),
                   if (borrow != null) ValueRow('Đơn mượn', '#${borrow['borrowRequestCode']}'),
