@@ -457,7 +457,7 @@ class _HandoverScreenState extends ConsumerState<HandoverScreen> {
             .map((i) => {'borrowItemId': i.id, 'itemIds': _units[i.id]!.map((u) => u['itemId']).toList()})
             .toList(),
       });
-    }, success: 'Đã bàn giao đồ cho sinh viên');
+    }, success: 'Đã bàn giao linh kiện cho sinh viên');
     if (!mounted) return;
     setState(() => _saving = false);
     if (ok) Navigator.pop(context, true);
@@ -474,7 +474,7 @@ class _HandoverScreenState extends ConsumerState<HandoverScreen> {
     return Scaffold(
       appBar: AppBar(title: const Text('Bàn giao')),
       bottomNavigationBar: BottomActions([
-        FilledButton(onPressed: _saving ? null : _submit, child: const Text('Giao đồ')),
+        FilledButton(onPressed: _saving ? null : _submit, child: const Text('Giao linh kiện')),
       ]),
       body: ListView(
         padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
@@ -640,7 +640,7 @@ class _ReturnScreenState extends ConsumerState<ReturnScreen> {
   }
 
   Future<void> _submit() async {
-    if (_photo == null) return showMessage(context, 'Chụp ảnh đồ trả trước', error: true);
+    if (_photo == null) return showMessage(context, 'Chụp ảnh linh kiện trả trước', error: true);
     final lines = <Json>[];
     for (final item in _lines) {
       if (item.isConsumable) {
@@ -688,7 +688,7 @@ class _ReturnScreenState extends ConsumerState<ReturnScreen> {
         if (widget.slipId != null) 'returnSlipId': widget.slipId,
         'lines': lines,
       });
-    }, success: 'Đã ghi nhận trả đồ');
+    }, success: 'Đã ghi nhận trả linh kiện');
     if (!mounted) return;
     setState(() => _saving = false);
     if (ok) Navigator.pop(context);

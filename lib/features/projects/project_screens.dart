@@ -38,6 +38,20 @@ void refreshProjectViews(WidgetRef ref, String projectId) {
   ref.invalidate(myBorrowsProvider);
 }
 
+/// Rejected or cancelled requests are history: the project shows only its current requests, these open on demand.
+const _historyStatuses = {'Rejected', 'Cancelled'};
+
+Future<void> _openHistory(BuildContext context, Project p) async {
+  final old = p.borrowRequests.where((b) => _historyStatuses.contains(b.status)).toList();
+  final id = await pickOption<String>(
+    context,
+    title: 'Lịch sử đơn',
+    message: 'Các đơn bị từ chối hoặc đã hủy',
+    options: [for (final b in old) SheetOption('#${b.requestCode} · ${b.status == 'Rejected' ? 'Bị từ chối' : 'Đã hủy'}', b.id)],
+  );
+  if (id != null && context.mounted) context.push('/borrow/$id');
+}
+
 class ProjectDetailScreen extends ConsumerWidget {
   const ProjectDetailScreen({super.key, required this.id});
 
@@ -321,12 +335,19 @@ class ProjectDetailScreen extends ConsumerWidget {
                 const SectionCaption('Đơn mượn'),
                 GroupedSection(
                   children: [
-                    for (final b in p.borrowRequests)
+                    for (final b in p.borrowRequests.where((b) => !_historyStatuses.contains(b.status)))
                       GroupedRow(
                         title: '#${b.requestCode}',
                         subtitle: 'Hạn ${formatDate(b.dueDate)}',
                         trailing: StatusBadge(b.displayStatus),
                         onTap: () => context.push('/borrow/${b.id}'),
+                      ),
+                    if (p.borrowRequests.any((b) => _historyStatuses.contains(b.status)))
+                      GroupedRow(
+                        title: 'Lịch sử đơn',
+                        subtitle:
+                            '${p.borrowRequests.where((b) => _historyStatuses.contains(b.status)).length} đơn bị từ chối hoặc đã hủy',
+                        onTap: () => _openHistory(context, p),
                       ),
                   ],
                 ),
@@ -1325,7 +1346,7 @@ class _SupplementaryBorrowScreenState extends ConsumerState<SupplementaryBorrowS
               projectId: widget.projectId,
               lines: [for (final c in _components) {'componentId': c.componentId, 'quantity': c.quantity}],
             ),
-          const SectionFooter('Giảng viên của lớp duyệt từng đơn. Danh sách đã duyệt giữ nguyên.'),
+          const SectionFooter('Giảng viên của lớp duyệt một lần cho cả đơn. Danh sách đã duyệt giữ nguyên.'),
         ],
       ),
     );
@@ -1398,7 +1419,7 @@ class _BorrowPreviewState extends ConsumerState<_BorrowPreview> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        SectionCaption(labs.length == 1 ? 'Sẽ tạo 1 đơn mượn' : 'Sẽ tạo ${labs.length} đơn mượn, mỗi lab duyệt và giao riêng'),
+        SectionCaption(labs.length == 1 ? 'Sẽ tạo 1 đơn mượn' : 'Sẽ tạo ${labs.length} đơn mượn, mỗi lab giao phần của mình'),
         GroupedSection(
           dividerIndent: 58,
           children: [
@@ -1757,7 +1778,7 @@ class _SubmitProjectScreenState extends ConsumerState<SubmitProjectScreen> {
                       CupertinoIcons.info_circle_fill,
                       AppColors.neutral,
                       'Không mượn gì',
-                      'Không cần nhận đồ. Bấm để thêm linh kiện của lab.',
+                      'Không cần nhận linh kiện. Bấm để thêm linh kiện của lab.',
                       onTap: _editProposal,
                     ),
               _check(
@@ -1798,7 +1819,7 @@ class _LecturerPanel extends ConsumerWidget {
     }
     if (p.borrowRequests.any((b) => b.status == 'Pending')) {
       return (CupertinoIcons.cart_badge_plus, AppColors.warning, 'Có đơn mượn thêm cần duyệt',
-          'Nhóm xin mượn thêm linh kiện. Duyệt hoặc từ chối bên dưới.');
+          'Đơn xin mượn thêm linh kiện. Duyệt hoặc từ chối bên dưới.');
     }
     if (p.finalStatus == 'Pending') {
       return (CupertinoIcons.checkmark_seal, AppColors.warning, 'Có bài cuối cần chấm',

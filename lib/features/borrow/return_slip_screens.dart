@@ -379,7 +379,7 @@ class ReturnSlipScreen extends ConsumerWidget {
       if (slip != null && isStaff && slip.status == 'Pending')
         FilledButton(onPressed: () => _setDay(context, ref, slip, approve: true), child: const Text('Duyệt và chọn ngày')),
       if (slip != null && isStaff && slip.status == 'Approved')
-        FilledButton(onPressed: () => _receive(context, ref, slip), child: const Text('Nhận đồ')),
+        FilledButton(onPressed: () => _receive(context, ref, slip), child: const Text('Nhận trả')),
       if (slip != null && mine && slip.status == 'Rejected')
         FilledButton(onPressed: () => _resend(context, ref, slip), child: const Text('Tạo lại')),
     ];

@@ -342,7 +342,7 @@ class PhotoResultCard extends StatelessWidget {
         children: [
           Image.network(photo.photoUrl, height: 180, fit: BoxFit.cover),
           GroupedRow(
-            title: photo.photoType == 'Issue' ? 'Ảnh giao đồ' : 'Ảnh nhận trả',
+            title: photo.photoType == 'Issue' ? 'Ảnh giao linh kiện' : 'Ảnh nhận trả',
             trailing: photo.aiResult == null ? null : StatusBadge(photo.aiResult!),
           ),
           // What the AI read can take several lines: the card, then each component that does not match.

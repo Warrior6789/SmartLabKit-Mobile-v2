@@ -207,10 +207,11 @@ class _NotificationRow extends StatelessWidget {
   final VoidCallback onTap;
 
   static (IconData, Color, String) _kind(String? refType) => switch (refType) {
-    'BorrowRequest' || 'BorrowApproval' => (CupertinoIcons.cube_box_fill, AppColors.success, 'Mượn đồ'),
+    'BorrowRequest' || 'BorrowApproval' => (CupertinoIcons.cube_box_fill, AppColors.success, 'Mượn linh kiện'),
     'BorrowExtension' => (CupertinoIcons.clock_fill, AppColors.warning, 'Gia hạn'),
     'Project' => (CupertinoIcons.folder_fill, AppColors.primary, 'Đề tài'),
     'Team' => (CupertinoIcons.person_2_fill, AppColors.indigo, 'Nhóm'),
+    'Class' => (CupertinoIcons.book_fill, AppColors.primary, 'Lớp học'),
     'InventoryAudit' => (CupertinoIcons.checkmark_rectangle_fill, AppColors.warning, 'Kiểm kê'),
     _ => (CupertinoIcons.bell_fill, AppColors.neutral, 'SmartLabKit'),
   };

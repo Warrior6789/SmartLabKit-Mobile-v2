@@ -23,7 +23,7 @@ List<AreaTab> areaTabs(AppArea area, ValueChanged<int> openTab) {
             selectedIcon: CupertinoIcons.house_fill),
         const AreaTab('Linh kiện', CupertinoIcons.square_grid_2x2, ComponentCatalogScreen(),
             selectedIcon: CupertinoIcons.square_grid_2x2_fill),
-        const AreaTab('Mượn đồ', CupertinoIcons.arrow_right_arrow_left, MyBorrowsScreen()),
+        const AreaTab('Đơn mượn', CupertinoIcons.arrow_right_arrow_left, MyBorrowsScreen()),
         const AreaTab('Đề tài', CupertinoIcons.folder, StudentClassesScreen(),
             selectedIcon: CupertinoIcons.folder_fill),
         ...profileTab(),

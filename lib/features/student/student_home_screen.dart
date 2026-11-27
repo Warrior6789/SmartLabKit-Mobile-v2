@@ -147,7 +147,7 @@ class StudentHomeScreen extends ConsumerWidget {
                       color: AppColors.danger,
                       icon: CupertinoIcons.exclamationmark_triangle_fill,
                       title: 'Quá hạn · #${r.requestCode}',
-                      text: 'Hạn ${formatDate(r.dueDate)}. Hãy trả đồ tại ${r.labLabel}.',
+                      text: 'Hạn ${formatDate(r.dueDate)}. Hãy trả linh kiện tại ${r.labLabel}.',
                       onTap: () => context.push('/borrow/${r.id}'),
                     ),
                   if (invitations.isNotEmpty)
@@ -927,7 +927,7 @@ class _GettingStarted extends ConsumerWidget {
     final steps = [
       ('Lập nhóm', 'Tạo nhóm hoặc chấp nhận lời mời.', team != null),
       ('Tạo đề tài', 'Trưởng nhóm viết đề tài và chọn linh kiện.', false),
-      ('Được duyệt và mượn đồ', 'Giảng viên duyệt, sau đó nhóm nhận đồ.', false),
+      ('Được duyệt và mượn linh kiện', 'Giảng viên duyệt, sau đó nhận linh kiện tại lab.', false),
     ];
     final current = steps.indexWhere((s) => !s.$3);
 

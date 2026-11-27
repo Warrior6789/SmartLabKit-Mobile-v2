@@ -46,7 +46,7 @@ final classUsageProvider = FutureProvider.autoDispose.family<List<Json>, _Period
 const _statusNames = {
   'Pending': 'Chờ GV duyệt',
   'Approved': 'Chờ lab xác nhận',
-  'Ready': 'Sẵn sàng nhận đồ',
+  'Ready': 'Sẵn sàng nhận linh kiện',
   'Borrowing': 'Đang mượn',
   'Overdue': 'Quá hạn',
   'Returned': 'Đã trả',
@@ -148,7 +148,7 @@ class _ReportsScreenState extends ConsumerState<ReportsScreen> {
 
                   const SectionCaption('Theo lớp'),
                   _card(classes, (list) {
-                    if (list.isEmpty) return [_empty('Không lớp nào mượn đồ trong kỳ.')];
+                    if (list.isEmpty) return [_empty('Không lớp nào mượn linh kiện trong kỳ.')];
                     final sorted = [...list]
                       ..sort((a, b) => (b['issuedQuantity'] as int).compareTo(a['issuedQuantity'] as int));
                     return [
@@ -194,7 +194,7 @@ class _ReportsScreenState extends ConsumerState<ReportsScreen> {
                   _lazyCard(damages, (page) {
                     final range = (from: r.range.from, to: r.range.to, label: '${viLabel(_period)} qua');
                     return [
-                      if (page.items.isEmpty) _empty('Không có đồ hư hỏng hoặc mất trong kỳ.'),
+                      if (page.items.isEmpty) _empty('Không có linh kiện hư hỏng hoặc mất trong kỳ.'),
                       for (final d in page.items) DamageRow(d),
                       if (page.totalCount > page.items.length)
                         GroupedRow(
@@ -371,7 +371,7 @@ class DamageReportScreen extends ConsumerWidget {
         value: ref.watch(damagesProvider(range)),
         onRefresh: () async => ref.invalidate(damagesProvider(range)),
         builder: (page) => page.items.isEmpty
-            ? _emptyList('Không có đồ hư hỏng hoặc mất trong ${range.label}.', CupertinoIcons.checkmark_seal)
+            ? _emptyList('Không có linh kiện hư hỏng hoặc mất trong ${range.label}.', CupertinoIcons.checkmark_seal)
             : PagedList<Json>(
                 firstPage: page,
                 loadPage: (p) => loadDamages(ref.read(apiProvider), range, p),

@@ -838,7 +838,7 @@ class OverdueLoansScreen extends ConsumerWidget {
         builder: (page) => page.items.isEmpty
             ? ListView(children: const [
                 SizedBox(height: 60),
-                EmptyView('Không ai trong lớp của bạn trả đồ trễ.',
+                EmptyView('Không ai trong lớp của bạn trả linh kiện trễ.',
                     icon: CupertinoIcons.checkmark_seal),
               ])
             : PagedList<Json>(
@@ -938,7 +938,7 @@ final teachingBorrowsProvider = FutureProvider.autoDispose<List<Json>>((ref) asy
     case 'Approved':
       return (key: 'Lab chuẩn bị', label: 'Lab đang chuẩn bị', color: AppColors.warning);
     case 'Ready':
-      return (key: 'Chờ nhận', label: 'Chờ nhận đồ', color: AppColors.indigo);
+      return (key: 'Chờ nhận', label: 'Chờ nhận linh kiện', color: AppColors.indigo);
     case 'Borrowing':
       return (key: 'Đang mượn', label: 'Đang mượn · hạn ${formatDate(due)}', color: AppColors.primary);
     case 'Returned':

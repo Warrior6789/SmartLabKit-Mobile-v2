@@ -268,10 +268,10 @@ class BorrowDetailScreen extends ConsumerWidget {
                 children: [
                   if (!isStudent) ValueRow('Sinh viên', [r.studentCode, r.classCode].whereType<String>().join(' · ')),
                   // The lab is chosen again when the request is approved.
-                  ValueRow('Lab nhận đồ', r.status == 'Pending' ? 'Xác định khi được duyệt' : r.labLabel),
+                  ValueRow('Lab nhận linh kiện', r.status == 'Pending' ? 'Xác định khi được duyệt' : r.labLabel),
                   ValueRow('Ngày gửi đơn', formatDate(r.requestDate)),
                   if (r.status == 'Ready' && r.borrowDate != null) ValueRow('Hẹn nhận', formatDate(r.borrowDate)),
-                  if (handedOver != null) ValueRow('Ngày nhận đồ', formatDateTime(handedOver)),
+                  if (handedOver != null) ValueRow('Ngày nhận linh kiện', formatDateTime(handedOver)),
                   ValueRow('Hạn trả', formatDate(r.dueDate), color: overdue ? AppColors.danger : null),
                   if (r.returnedAt != null) ValueRow('Ngày trả', formatDateTime(r.returnedAt)),
                   if (r.rejectReason != null) ValueRow('Lý do', r.rejectReason!),
@@ -346,7 +346,7 @@ class BorrowDetailScreen extends ConsumerWidget {
                   ],
                 ),
               ],
-              for (final group in const [('Issue', 'Ảnh lúc giao đồ'), ('Return', 'Ảnh lúc trả đồ')])
+              for (final group in const [('Issue', 'Ảnh lúc giao linh kiện'), ('Return', 'Ảnh lúc trả linh kiện')])
                 if (r.photos.any((p) => p.photoType == group.$1)) ...[
                   SectionCaption(group.$2,
                       trailing: Text('${r.photos.where((p) => p.photoType == group.$1).length}', style: AppText.footnote())),
