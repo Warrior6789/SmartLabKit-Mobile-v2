@@ -157,7 +157,7 @@ class LecturerHomeScreen extends ConsumerWidget {
                     else
                       GroupedSection(
                         dividerIndent: 58,
-                        children: [for (final p in pending.items.take(5)) PendingProjectRow(p)],
+                        children: [for (final p in onePerProject(pending.items).take(5)) PendingProjectRow(p)],
                       ),
                   ],
                 ),
@@ -168,6 +168,12 @@ class LecturerHomeScreen extends ConsumerWidget {
       ),
     );
   }
+}
+
+/// The pending list has one row per lab request; the lecturer decides a project once, so keep one row per project.
+List<Json> onePerProject(List<Json> rows) {
+  final seen = <Object?>{};
+  return [for (final r in rows) if (seen.add(r['projectId'])) r];
 }
 
 /// A project proposal waiting for the lecturer, as a grouped-list row.
@@ -189,10 +195,11 @@ class PendingProjectRow extends StatelessWidget {
       ),
       title: p['title'] as String,
       subtitle: [
-        if (room != null) siblings > 1 ? 'Đơn $room (đề tài có $siblings đơn: ${p['pendingRoomCodes'] ?? ''})' : 'Đơn $room',
+        if (room != null) siblings > 1 ? '$siblings đơn: ${p['pendingRoomCodes'] ?? ''}' : 'Đơn $room',
+
         p['teamName'],
         p['classCode'],
-        '${p['componentCount']} linh kiện',
+        if (siblings <= 1) '${p['componentCount']} linh kiện',
         if (highValue) 'Giá trị cao',
         'Hạn ${formatDate(parseDate(p['dueDate']))}',
       ].whereType<String>().join(' · '),
@@ -592,7 +599,7 @@ class _LecturerProjectsScreenState extends ConsumerState<LecturerProjectsScreen>
                   GroupedSection(
                     dividerIndent: 58,
                     children: [
-                      for (final p in shown)
+                      for (final p in filter == 'To approve' ? onePerProject(shown) : shown)
                         if (filter == 'To approve')
                           PendingProjectRow(p)
                         else

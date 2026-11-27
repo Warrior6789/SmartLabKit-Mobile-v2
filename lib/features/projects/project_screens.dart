@@ -67,23 +67,7 @@ class ProjectDetailScreen extends ConsumerWidget {
     if (sent == true) _refresh(ref);
   }
 
-  /// A project borrows from each lab in its own request, and the lecturer decides them one by one.
-  /// Returns null when the lecturer closed the choice; an empty string when there is no request to pick.
-  Future<String?> _pickPendingRequest(BuildContext context, Project p) async {
-    final pending = p.borrowRequests.where((b) => b.status == 'Pending').toList();
-    if (pending.isEmpty) return '';
-    if (pending.length == 1) return pending.first.id;
-    return pickOption<String>(
-      context,
-      title: 'Chọn đơn cần duyệt',
-      message: 'Mỗi lab một đơn, duyệt hoặc từ chối riêng từng đơn',
-      options: [for (final b in pending) SheetOption('${b.requestCode} · ${b.roomCode}', b.id)],
-    );
-  }
-
   Future<void> _approveProject(BuildContext context, WidgetRef ref, Project p, {required bool extra}) async {
-    final requestId = await _pickPendingRequest(context, p);
-    if (requestId == null || !context.mounted) return;
     final comment = await askText(
       context,
       title: extra ? 'Duyệt đơn mượn thêm' : 'Duyệt đề tài',
@@ -97,14 +81,12 @@ class ProjectDetailScreen extends ConsumerWidget {
       ref,
       '/api/projects/$id/approve',
       extra ? 'Đã duyệt đơn mượn thêm' : 'Đã duyệt đơn mượn',
-      body: {'comment': comment.isEmpty ? null : comment, 'borrowRequestId': requestId.isEmpty ? null : requestId},
+      body: {'comment': comment.isEmpty ? null : comment},
       leave: true,
     );
   }
 
   Future<void> _rejectProject(BuildContext context, WidgetRef ref, Project p, {required bool extra}) async {
-    final requestId = await _pickPendingRequest(context, p);
-    if (requestId == null || !context.mounted) return;
     final reason = await askText(
       context,
       title: extra ? 'Từ chối đơn mượn thêm' : 'Từ chối đề tài',
@@ -117,7 +99,7 @@ class ProjectDetailScreen extends ConsumerWidget {
       ref,
       '/api/projects/$id/reject',
       extra ? 'Đã từ chối đơn mượn thêm' : 'Đã từ chối đơn mượn',
-      body: {'reason': reason, 'borrowRequestId': requestId.isEmpty ? null : requestId},
+      body: {'reason': reason},
       leave: true,
     );
   }
