@@ -708,9 +708,51 @@ class TeamDetailScreen extends ConsumerWidget {
     );
   }
 
+  /// The class lecturer taps a member: make them leader at once (the whole team is told) or take them out
+  /// of the team (e.g. they dropped the course).
+  void _lecturerMemberActions(BuildContext context, WidgetRef ref, Team team, TeamMember m) {
+    showCupertinoModalPopup<void>(
+      context: context,
+      builder: (sheet) => CupertinoActionSheet(
+        title: Text(m.fullName),
+        actions: [
+          if (!m.isLeader)
+            CupertinoActionSheetAction(
+              onPressed: () async {
+                Navigator.pop(sheet);
+                final ok = await confirmAction(context, 'Đổi trưởng nhóm sang ${m.fullName}?', confirm: 'Đổi');
+                if (!ok || !context.mounted) return;
+                await _act(context, ref, () async {
+                  await ref.read(apiProvider).put('/api/teams/$teamId/leader', body: {'studentProfileId': m.studentProfileId});
+                }, 'Đã đổi trưởng nhóm');
+              },
+              child: const Text('Đặt làm trưởng nhóm'),
+            ),
+          if (!m.isLeader)
+            CupertinoActionSheetAction(
+              isDestructiveAction: true,
+              onPressed: () async {
+                Navigator.pop(sheet);
+                final ok = await confirmAction(context, 'Đưa ${m.fullName} ra khỏi nhóm?', confirm: 'Đưa ra');
+                if (!ok || !context.mounted) return;
+                await _act(context, ref, () async {
+                  await ref
+                      .read(apiProvider)
+                      .delete('/api/classes/${team.classId}/team-formation/members/${m.studentProfileId}');
+                }, 'Đã đưa ${m.fullName} ra khỏi nhóm');
+              },
+              child: const Text('Đưa ra khỏi nhóm'),
+            ),
+        ],
+        cancelButton: CupertinoActionSheetAction(onPressed: () => Navigator.pop(sheet), child: const Text('Huỷ')),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final user = ref.watch(sessionProvider).user!;
+    final isLecturer = user.hasRole('Lecturer');
     final value = ref.watch(teamProvider(teamId));
     return Scaffold(
       appBar: AppBar(title: const Text('Nhóm')),
@@ -781,7 +823,11 @@ class TeamDetailScreen extends ConsumerWidget {
                       title: m.fullName + (m.studentProfileId == me?.studentProfileId ? ' (Bạn)' : ''),
                       subtitle: m.studentCode,
                       trailing: m.isLeader ? Text('Trưởng nhóm', style: AppText.subhead()) : null,
-                      onTap: iAmLeader && !m.isLeader ? () => _memberActions(context, ref, m) : null,
+                      onTap: isLecturer && !m.isLeader
+                          ? () => _lecturerMemberActions(context, ref, team, m)
+                          : iAmLeader && !m.isLeader
+                          ? () => _memberActions(context, ref, m)
+                          : null,
                     ),
                   if (iAmLeader)
                     InkWell(

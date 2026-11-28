@@ -11,6 +11,7 @@ import '../../core/theme.dart';
 import '../../core/widgets/common.dart';
 import '../notifications/notifications_screen.dart';
 import '../teams/team_screens.dart';
+import 'team_formation_screens.dart';
 
 // First pages of the lecturer queues; [PagedList] loads the rest on scroll. Home uses totalCount + the first rows.
 Future<Paged<Json>> _loadPendingProjects(ApiClient api, int page) =>
@@ -308,6 +309,7 @@ class LecturerClassDetailScreen extends ConsumerWidget {
           ref.invalidate(classProvider(classId));
           ref.invalidate(classStudentsProvider(classId));
           ref.invalidate(classProjectsProvider(classId));
+          ref.invalidate(teamFormationProvider(classId));
         },
         builder: (c) => ListView(
           padding: const EdgeInsets.fromLTRB(16, 4, 16, 32),
@@ -337,6 +339,7 @@ class LecturerClassDetailScreen extends ConsumerWidget {
                 ),
               ),
             ]),
+            TeamFormationSection(classId: classId),
             ClassRoster(classId: classId),
           ],
         ),
