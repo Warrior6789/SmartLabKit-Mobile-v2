@@ -171,7 +171,8 @@ class AuditDetailScreen extends ConsumerWidget {
   }
 }
 
-/// Count every consumable and tick off the units that are not in the cabinet.
+/// Count every consumable, tick off the units that are not in the cabinet and note extra units found there.
+/// The count can be saved halfway (draft) and finished later or on another device, like on the web.
 class _CountSheet extends ConsumerStatefulWidget {
   const _CountSheet({super.key, required this.audit});
 
@@ -187,9 +188,81 @@ class _CountSheetState extends ConsumerState<_CountSheet> {
   /// Lines the auditor typed in. The others keep following the system number when stock changes during the audit.
   final _edited = <String>{};
   final _missing = <String>{};
+
+  /// Units found in the cabinet that are not on the list: label code (may be empty) and a note.
+  final _extras = <({String? itemCode, String? note})>[];
   late final _note = TextEditingController(text: widget.audit['note'] as String?);
   bool _busy = false;
+  bool _unsaved = false;
+  DateTime? _savedAt;
   ApiException? _error;
+
+  @override
+  void initState() {
+    super.initState();
+    final draft = widget.audit['draft'] as Json?;
+    if (draft == null) return;
+    for (final line in parseList(draft['lines'], (j) => j)) {
+      final counted = line['countedQuantity'] as int?;
+      final component = _consumables.where((c) => c['componentId'] == line['componentId']).firstOrNull;
+      if (counted == null || component == null) continue;
+      _counter(component).text = '$counted';
+      _edited.add(line['componentId'] as String);
+    }
+    _missing.addAll([for (final id in draft['missingItemIds'] as List? ?? const []) id as String]);
+    for (final e in parseList(draft['extras'], (j) => j)) {
+      _extras.add((itemCode: e['itemCode'] as String?, note: e['note'] as String?));
+    }
+    _savedAt = parseDate(draft['savedAt']);
+  }
+
+  List<Json> get _extrasPayload => [for (final e in _extras) {'itemCode': e.itemCode, 'componentId': null, 'note': e.note}];
+
+  Future<void> _saveDraft() async {
+    setState(() {
+      _busy = true;
+      _error = null;
+    });
+    try {
+      final saved = await ref.read(apiProvider).put('/api/inventory-audits/$_id/draft', body: {
+        'lines': [
+          for (final line in _consumables)
+            if (_edited.contains(line['componentId']))
+              {'componentId': line['componentId'], 'countedQuantity': int.tryParse(_counter(line).text)},
+        ],
+        'missingItemIds': _missing.toList(),
+        'note': _note.text.trim(),
+        'extras': _extrasPayload,
+      });
+      if (!mounted) return;
+      setState(() {
+        _unsaved = false;
+        _savedAt = saved is Map ? parseDate(saved['savedAt']) ?? DateTime.now() : DateTime.now();
+      });
+      showMessage(context, 'Đã lưu tạm, đếm tiếp lúc khác được');
+    } on ApiException catch (e) {
+      if (mounted) setState(() => _error = e);
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  Future<void> _addExtra() async {
+    final code = await askText(
+      context,
+      title: 'Thiết bị thừa',
+      label: 'Mã trên nhãn (bỏ trống nếu không có nhãn)',
+      required: false,
+      confirm: 'Tiếp',
+    );
+    if (code == null || !mounted) return;
+    final note = await askText(context, title: 'Ghi chú', label: 'Thiết bị gì, tình trạng ra sao', required: code.isEmpty);
+    if (note == null || !mounted) return;
+    setState(() {
+      _extras.add((itemCode: code.isEmpty ? null : code.toUpperCase(), note: note.isEmpty ? null : note));
+      _unsaved = true;
+    });
+  }
 
   String get _id => widget.audit['auditId'] as String;
   List<Json> get _consumables => parseList(widget.audit['consumables'], (j) => j);
@@ -209,7 +282,7 @@ class _CountSheetState extends ConsumerState<_CountSheet> {
               (line: line, counted: counted),
       ];
 
-  bool get _dirty => _missing.isNotEmpty || _changed.isNotEmpty;
+  bool get _dirty => _unsaved;
 
   @override
   void didUpdateWidget(covariant _CountSheet old) {
@@ -243,9 +316,9 @@ class _CountSheetState extends ConsumerState<_CountSheet> {
     if (badCount) return setState(() => _error = ApiException('Nhập số đếm thực tế cho mọi vật tư'));
 
     final changed = _changed;
-    final summary = changed.isEmpty && _missing.isEmpty
+    final summary = changed.isEmpty && _missing.isEmpty && _extras.isEmpty
         ? 'Không có chênh lệch nào so với hệ thống.'
-        : '${changed.length} vật tư lệch số và ${_missing.length} thiết bị không thấy.';
+        : '${changed.length} vật tư lệch số, ${_missing.length} thiết bị không thấy, ${_extras.length} thiết bị thừa.';
     final sure = await confirmAction(
       context,
       'Gửi kết quả kiểm kê? $summary Tồn kho chỉ thay đổi sau khi quản lý kho duyệt.',
@@ -264,8 +337,10 @@ class _CountSheetState extends ConsumerState<_CountSheet> {
         ],
         'missingItemIds': _missing.toList(),
         'note': _note.text.trim(),
+        'extras': _extrasPayload,
       });
       if (!mounted) return;
+      _unsaved = false;
       showMessage(context, 'Đã gửi kết quả, chờ quản lý kho duyệt');
       _invalidate();
     } on ApiException catch (e) {
@@ -328,16 +403,57 @@ class _CountSheetState extends ConsumerState<_CountSheet> {
                   GroupedSection(children: [for (final u in units) _unitRow(u)]),
                   const SectionFooter('Tắt thiết bị không có trong tủ. Thiết bị chỉ bị đánh dấu mất sau khi kết quả được duyệt.'),
                 ],
+                SectionCaption('Thiết bị thừa (${_extras.length})'),
+                GroupedSection(
+                  children: [
+                    for (var i = 0; i < _extras.length; i++)
+                      GroupedRow(
+                        leading: const SettingsIcon(CupertinoIcons.plus_square_on_square, AppColors.warning),
+                        title: _extras[i].itemCode ?? 'Không có nhãn',
+                        subtitle: _extras[i].note,
+                        chevron: false,
+                        trailing: CupertinoButton(
+                          padding: EdgeInsets.zero,
+                          minimumSize: const Size(32, 32),
+                          onPressed: () => setState(() {
+                            _extras.removeAt(i);
+                            _unsaved = true;
+                          }),
+                          child: const Icon(CupertinoIcons.minus_circle_fill, color: AppColors.danger, size: 22),
+                        ),
+                      ),
+                    GroupedRow(
+                      leading: const SettingsIcon(CupertinoIcons.plus, AppColors.primary),
+                      title: 'Thêm thiết bị thừa',
+                      titleColor: AppColors.primary,
+                      chevron: false,
+                      onTap: _addExtra,
+                    ),
+                  ],
+                ),
+                const SectionFooter('Thiết bị có trong tủ mà không nằm trong danh sách. Quản lý kho xem và xử lý khi duyệt.'),
                 LabeledField('Ghi chú', _note, hint: 'Không bắt buộc', maxLines: 2),
+                if (_savedAt != null)
+                  Padding(
+                    padding: const EdgeInsets.only(top: 8),
+                    child: Text(
+                      _unsaved ? 'Có thay đổi chưa lưu' : 'Đã lưu tạm lúc ${formatDateTime(_savedAt)}',
+                      style: AppText.footnote(color: _unsaved ? AppColors.warning : AppColors.textMuted),
+                    ),
+                  ),
                 ErrorBanner(_error),
               ],
             ),
           ),
           BottomActions([
-            OutlinedButton(onPressed: _busy ? null : _cancel, child: const Text('Hủy kiểm kê')),
+            OutlinedButton(onPressed: _busy ? null : _saveDraft, child: const Text('Lưu tạm')),
             FilledButton(
               onPressed: _busy ? null : _complete,
               child: _busy ? const CupertinoActivityIndicator() : const Text('Gửi kết quả'),
+            ),
+            CupertinoButton(
+              onPressed: _busy ? null : _cancel,
+              child: Text('Hủy kiểm kê', style: AppText.body(color: AppColors.danger)),
             ),
           ]),
         ],
@@ -364,7 +480,10 @@ class _CountSheetState extends ConsumerState<_CountSheet> {
             inputFormatters: [FilteringTextInputFormatter.digitsOnly],
             textAlign: TextAlign.right,
             style: AppText.body(),
-            onChanged: (_) => setState(() => _edited.add(line['componentId'] as String)),
+            onChanged: (_) => setState(() {
+              _edited.add(line['componentId'] as String);
+              _unsaved = true;
+            }),
           ),
         ),
       ]),
@@ -380,7 +499,10 @@ class _CountSheetState extends ConsumerState<_CountSheet> {
       chevron: false,
       trailing: CupertinoSwitch(
         value: found,
-        onChanged: (v) => setState(() => v ? _missing.remove(id) : _missing.add(id)),
+        onChanged: (v) => setState(() {
+          v ? _missing.remove(id) : _missing.add(id);
+          _unsaved = true;
+        }),
       ),
     );
   }
@@ -427,6 +549,69 @@ class _AuditResultState extends ConsumerState<_AuditResult> {
     if (reason != null && reason.trim().isNotEmpty) await _review('recount', {'reason': reason.trim()}, 'Đã yêu cầu đếm lại');
   }
 
+  /// What an extra unit's label says, like the web review.
+  String _describeExtra(Json e) {
+    switch (e['resolution']) {
+      case 'OtherCabinet':
+        return 'Thuộc tủ ${e['itemCabinetCode']} (${e['itemRoomCode']}), để nhầm tủ.';
+      case 'Lost':
+        return 'Đã báo thất lạc trước đây (tủ ${e['itemCabinetCode']}), nay tìm lại.';
+      case 'Borrowed':
+        return 'Còn ghi đang cho mượn trong đơn ${e['borrowRequestCode'] ?? ''}: sinh viên đã trả mà lab chưa nhận trả.';
+      case 'InThisCabinet':
+        return 'Đã thuộc tủ này.';
+      case 'Retired':
+        return 'Thiết bị đã ngừng dùng.';
+      case 'Unknown':
+        return 'Mã không có trong hệ thống: hàng chưa từng nhập kho.';
+      default:
+        return 'Không có nhãn: hàng chưa từng nhập kho.';
+    }
+  }
+
+  /// Move a misplaced unit here, or bring a lost one back (here when this cabinet fits it, else to its own cabinet).
+  Future<void> _resolveExtra(Json e) async {
+    final fitsHere = e['sameLab'] == true && e['fitsThisCabinet'] == true;
+    final lost = e['resolution'] == 'Lost';
+    final body = <String, dynamic>{
+      'componentId': e['componentId'],
+      'fromCabinetId': e['itemCabinetId'],
+      'fromStatus': lost ? 'Lost' : 'Available',
+      'itemIds': [e['itemId']],
+      if (lost) 'toStatus': 'Available',
+      if (fitsHere) 'toCabinetId': audit['cabinetId'],
+      'reason': lost ? 'Kiểm kê: tìm thấy lại thiết bị thất lạc' : 'Kiểm kê: thiết bị để nhầm tủ, chuyển về tủ đang để',
+    };
+    var done = 'Đã chuyển ${e['itemCode']} về tủ này';
+    if (lost) done = fitsHere ? 'Đã khôi phục ${e['itemCode']} về tủ này' : 'Đã khôi phục ${e['itemCode']} về tủ ${e['itemCabinetCode']}, nhớ mang về tủ đó';
+    setState(() => _busy = true);
+    final ok = await runAction(context, () async {
+      await ref.read(apiProvider).post('/api/component-items/move', body: body);
+    }, success: done);
+    if (!mounted) return;
+    setState(() => _busy = false);
+    if (ok) ref.invalidate(auditDetailProvider(audit['auditId'] as String));
+  }
+
+  Widget? _extraAction(Json e, bool canResolve) {
+    final resolution = e['resolution'];
+    if (resolution == 'InThisCabinet') return Text('Đã xong', style: AppText.footnote(color: AppColors.success));
+    if (!canResolve) return null;
+    final fitsHere = e['sameLab'] == true && e['fitsThisCabinet'] == true;
+    Widget button(String label, VoidCallback onTap) => CupertinoButton(
+          padding: const EdgeInsets.symmetric(horizontal: 8),
+          minimumSize: const Size(0, 32),
+          onPressed: _busy ? null : onTap,
+          child: Text(label, style: AppText.subhead(color: AppColors.primary)),
+        );
+    if (resolution == 'OtherCabinet' && fitsHere) return button('Chuyển về tủ này', () => _resolveExtra(e));
+    if (resolution == 'Lost') return button(fitsHere ? 'Khôi phục về tủ này' : 'Khôi phục', () => _resolveExtra(e));
+    if (resolution == 'Borrowed' && e['borrowRequestId'] != null) {
+      return button('Mở đơn', () => context.push('/staff/borrow/${e['borrowRequestId']}'));
+    }
+    return null;
+  }
+
   /// The count waiting for approval, in the shape of the differences recorded later.
   List<Json> _submittedDifferences() => [
         for (final c in parseList(audit['submittedCounts'], (j) => j))
@@ -454,6 +639,8 @@ class _AuditResultState extends ConsumerState<_AuditResult> {
     final canReview = waiting && ref.watch(sessionProvider).user?.can(Permissions.inventoryAuditApprove) == true;
     final differences = waiting ? _submittedDifferences() : parseList(audit['differences'], (j) => j);
     final note = audit['note'] as String?;
+    final extras = parseList(audit['extras'], (j) => j);
+    final canResolve = ref.watch(sessionProvider).user?.can(Permissions.componentManage) == true;
     return ListView(
       padding: const EdgeInsets.fromLTRB(16, 4, 16, 32),
       children: [
@@ -504,6 +691,22 @@ class _AuditResultState extends ConsumerState<_AuditResult> {
               ),
           ],
         ),
+        if (extras.isNotEmpty) ...[
+          SectionCaption('Thiết bị thừa (${extras.length})'),
+          GroupedSection(
+            children: [
+              for (final e in extras)
+                GroupedRow(
+                  title: [e['itemCode'] ?? 'Không có nhãn', if (e['componentName'] != null) e['componentName']].join(' · '),
+                  subtitle: [_describeExtra(e), if (e['note'] != null) e['note'] as String].join(' · '),
+                  chevron: false,
+                  trailing: _extraAction(e, canResolve),
+                ),
+            ],
+          ),
+          if (extras.any((e) => e['resolution'] == 'Unknown' || e['resolution'] == 'NoLabel'))
+            const SectionFooter('Hàng chưa từng nhập kho: lập phiếu nhập kho trên web.'),
+        ],
       ],
     );
   }
