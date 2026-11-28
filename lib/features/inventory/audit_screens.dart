@@ -631,7 +631,9 @@ class _AuditResultState extends ConsumerState<_AuditResult> {
     final differences = waiting ? _submittedDifferences() : parseList(audit['differences'], (j) => j);
     final note = audit['note'] as String?;
     final extras = parseList(audit['extras'], (j) => j);
-    final canResolve = ref.watch(sessionProvider).user?.can(Permissions.componentManage) == true;
+    // Moving or restoring an extra unit is the lab staff's job (the server checks the lab), not the inventory manager's.
+    final user = ref.watch(sessionProvider).user;
+    final canResolve = user?.hasRole(Roles.admin) == true || user?.can(Permissions.borrowIssue) == true;
     return ListView(
       padding: const EdgeInsets.fromLTRB(16, 4, 16, 32),
       children: [
@@ -696,7 +698,7 @@ class _AuditResultState extends ConsumerState<_AuditResult> {
             ],
           ),
           if (extras.any((e) => e['resolution'] == 'Unknown' || e['resolution'] == 'NoLabel'))
-            const SectionFooter('Hàng chưa từng nhập kho: lập phiếu nhập kho trên web.'),
+            const SectionFooter('Hàng chưa từng nhập kho: quản lý kho lập phiếu nhập kho trên web.'),
         ],
       ],
     );
