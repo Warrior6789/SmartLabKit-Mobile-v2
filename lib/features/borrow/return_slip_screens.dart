@@ -426,15 +426,28 @@ class ReturnSlipScreen extends ConsumerWidget {
   }
 }
 
+/// Slips that need the lab now: waiting for approval, due today or late. Shown as the count on the queue filter.
+int slipsNeedingLab(List<ReturnSlip> all) => all
+    .where((s) => s.status == 'Pending' || (s.status == 'Approved' && daysUntil(s.appointment!) <= 0))
+    .length;
+
 /// Lab Staff: return slips waiting for approval, due today, late and coming.
-class LabReturnSlipsScreen extends ConsumerWidget {
+class LabReturnSlipsScreen extends StatelessWidget {
   const LabReturnSlipsScreen({super.key});
 
   @override
+  Widget build(BuildContext context) {
+    return Scaffold(appBar: AppBar(title: const Text('Phiếu trả')), body: const LabReturnSlipsList());
+  }
+}
+
+/// The slip sections, also shown inside the staff queue under the "Phiếu trả" filter.
+class LabReturnSlipsList extends ConsumerWidget {
+  const LabReturnSlipsList({super.key});
+
+  @override
   Widget build(BuildContext context, WidgetRef ref) {
-    return Scaffold(
-      appBar: AppBar(title: const Text('Phiếu trả')),
-      body: AsyncBody<List<ReturnSlip>>(
+    return AsyncBody<List<ReturnSlip>>(
         value: ref.watch(labReturnSlipsProvider),
         onRefresh: () async => ref.invalidate(labReturnSlipsProvider),
         builder: (all) {
@@ -462,7 +475,10 @@ class LabReturnSlipsScreen extends ConsumerWidget {
                         title: s.requesterName,
                         subtitle: '${s.code} · ${s.itemCount} món',
                         trailing: statusText(slipStatusText(s.status, s.appointment)),
-                        onTap: () => context.push('/return-slips/${s.id}'),
+                        onTap: () async {
+                          await context.push('/return-slips/${s.id}');
+                          ref.invalidate(labReturnSlipsProvider);
+                        },
                       ),
                   ],
                 ),
@@ -470,7 +486,6 @@ class LabReturnSlipsScreen extends ConsumerWidget {
             ],
           );
         },
-      ),
     );
   }
 }

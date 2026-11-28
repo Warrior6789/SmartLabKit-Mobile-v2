@@ -10,6 +10,7 @@ import '../../core/models.dart';
 import '../../core/theme.dart';
 import '../../core/widgets/common.dart';
 import '../borrow/borrow_screens.dart';
+import '../borrow/return_slip_screens.dart';
 import '../components/components_screens.dart';
 import '../notifications/notifications_screen.dart';
 import 'staff_pickers.dart';
@@ -51,8 +52,11 @@ const _queueTabs = <String, ({String? status, bool overdue})>{
   'All': (status: null, overdue: false),
 };
 
+/// Pseudo filter of the queue that lists the return slips instead of borrow requests.
+const _slipsTab = 'Slips';
+
 /// Queue tab names that differ from the shared status words: an Approved request waits for the lab to accept it.
-const _queueTabNames = {'Pending': 'Chờ GV duyệt', 'Approved': 'Chờ lab xác nhận'};
+const _queueTabNames = {'Pending': 'Chờ GV duyệt', 'Approved': 'Chờ lab xác nhận', _slipsTab: 'Phiếu trả'};
 
 /// Filters that hold work for the staff, most pressing first. The queue opens on the first with a request.
 const _autoTabs = ['Approved', 'Ready', 'Overdue'];
@@ -180,7 +184,8 @@ class _StaffQueueScreenState extends ConsumerState<StaffQueueScreen> {
         if (first >= 0) _tab = _autoTabs[first];
       }
     }
-    final t = _queueTabs[_tab]!;
+    final showSlips = _tab == _slipsTab;
+    final t = _queueTabs[showSlips ? 'All' : _tab]!;
     final query = (status: t.status, overdue: t.overdue, search: _search);
     final value = ref.watch(staffQueueProvider(query));
     // Waiting counts on the filters, so a request in another filter is not missed.
@@ -189,15 +194,19 @@ class _StaffQueueScreenState extends ConsumerState<StaffQueueScreen> {
       return ref.watch(staffQueueProvider((status: q.status, overdue: q.overdue, search: ''))).value?.totalCount ?? 0;
     }
 
+    final slips = ref.watch(labReturnSlipsProvider).value;
     final counts = {
       for (final tab in const ['Approved', 'Ready', 'Overdue']) tab: waiting(tab),
+      _slipsTab: slips == null ? 0 : slipsNeedingLab(slips),
     };
     String label(String tab) {
       final name = _queueTabNames[tab] ?? tab;
       return (counts[tab] ?? 0) > 0 ? '$name (${counts[tab]})' : name;
     }
 
-    final labels = _queueTabs.keys.map(label).toList();
+    // "Phiếu trả" sits right after the ready requests: approving and receiving returns is daily work.
+    final tabKeys = [..._queueTabs.keys.take(3), _slipsTab, ..._queueTabs.keys.skip(3)];
+    final labels = tabKeys.map(label).toList();
     return Scaffold(
       body: SafeArea(
         bottom: false,
@@ -226,11 +235,6 @@ class _StaffQueueScreenState extends ConsumerState<StaffQueueScreen> {
                         ? const CupertinoActivityIndicator()
                         : const Icon(CupertinoIcons.camera_viewfinder, color: AppColors.primary),
                   ),
-                  IconButton(
-                    tooltip: 'Phiếu trả',
-                    onPressed: () => context.push('/return-slips'),
-                    icon: const Icon(CupertinoIcons.arrow_uturn_left_circle, color: AppColors.primary),
-                  ),
                   const NotificationBell(),
                 ],
               ),
@@ -240,9 +244,12 @@ class _StaffQueueScreenState extends ConsumerState<StaffQueueScreen> {
               selected: label(_tab),
               onSelected: (l) => setState(() {
                 _tabChosen = true;
-                _tab = _queueTabs.keys.elementAt(labels.indexOf(l));
+                _tab = tabKeys[labels.indexOf(l)];
               }),
             ),
+            if (showSlips)
+              const Expanded(child: LabReturnSlipsList())
+            else
             Expanded(
               child: AsyncBody<Paged<BorrowRequest>>(
                 value: value,
