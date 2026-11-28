@@ -331,10 +331,29 @@ class ProjectDetailScreen extends ConsumerWidget {
                 ),
                 _ItemList(empty: '', items: [for (final s in p.selfSuppliedItems) (s.itemName, null, s.quantity)]),
               ],
-              if (p.borrowRequests.isNotEmpty) ...[
+              if (p.borrowRequests.isNotEmpty ||
+                  (iAmLeader && p.status == 'Approved' && !p.finalLocked)) ...[
                 const SectionCaption('Đơn mượn'),
                 GroupedSection(
                   children: [
+                    // The leader asks for more components right here (also in the ⋮ menu); one request waits at a time.
+                    if (iAmLeader && p.status == 'Approved' && !p.finalLocked)
+                      p.borrowRequests.any((b) => b.status == 'Pending')
+                          ? GroupedRow(
+                              leading: const SettingsIcon(CupertinoIcons.cart_badge_plus, AppColors.textMuted),
+                              title: 'Mượn thêm linh kiện',
+                              subtitle: 'Đang có đơn mượn thêm chờ giảng viên duyệt',
+                              chevron: false,
+                            )
+                          : GroupedRow(
+                              leading: const SettingsIcon(CupertinoIcons.cart_badge_plus, AppColors.primary),
+                              title: 'Mượn thêm linh kiện',
+                              titleColor: AppColors.primary,
+                              onTap: () async {
+                                await context.push('/projects/${p.id}/borrow-more');
+                                _refresh(ref);
+                              },
+                            ),
                     for (final b in p.borrowRequests.where((b) => !_historyStatuses.contains(b.status)))
                       GroupedRow(
                         title: '#${b.requestCode}',
