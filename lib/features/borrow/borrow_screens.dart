@@ -9,6 +9,7 @@ import '../../core/auth/session.dart';
 import '../../core/models.dart';
 import '../../core/theme.dart';
 import '../../core/widgets/common.dart';
+import '../projects/project_screens.dart';
 import '../notifications/notifications_screen.dart';
 import 'return_slip_screens.dart';
 
@@ -297,6 +298,8 @@ class BorrowDetailScreen extends ConsumerWidget {
                 const SizedBox(height: 16),
                 FilledButton(onPressed: () => _createReturnSlip(context, ref, r), child: const Text('Trả linh kiện')),
               ],
+              if (isStudent && r.canCreateReturnSlip && r.projectId != null)
+                _BorrowMoreButton(projectId: r.projectId!),
               if (r.returnSlips.isNotEmpty) ...[
                 const SectionCaption('Phiếu trả'),
                 GroupedSection(
@@ -425,6 +428,34 @@ class _ItemRow extends StatelessWidget {
               child: const Icon(CupertinoIcons.exclamationmark_triangle, color: AppColors.danger, size: 20),
             ),
         ],
+      ),
+    );
+  }
+}
+
+/// "Mượn thêm linh kiện" under a loan of a project, while the project is approved, not handed in and has no
+/// supplementary request waiting (the server also checks that the user leads the team).
+class _BorrowMoreButton extends ConsumerWidget {
+  const _BorrowMoreButton({required this.projectId});
+
+  final String projectId;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final p = ref.watch(projectDetailProvider(projectId)).value;
+    if (p == null || p.status != 'Approved' || p.finalLocked) return const SizedBox.shrink();
+    final waiting = p.borrowRequests.any((b) => b.status == 'Pending');
+    return Padding(
+      padding: const EdgeInsets.only(top: 8),
+      child: OutlinedButton.icon(
+        icon: const Icon(CupertinoIcons.cart_badge_plus, size: 18),
+        label: Text(waiting ? 'Đang có đơn mượn thêm chờ duyệt' : 'Mượn thêm linh kiện'),
+        onPressed: waiting
+            ? null
+            : () async {
+                await context.push('/projects/$projectId/borrow-more');
+                ref.invalidate(projectDetailProvider(projectId));
+              },
       ),
     );
   }
