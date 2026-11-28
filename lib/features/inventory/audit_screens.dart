@@ -61,20 +61,6 @@ class _AuditsScreenState extends ConsumerState<AuditsScreen> {
     ref.invalidate(openAuditCountProvider);
   }
 
-  Future<void> _start() async {
-    final cabinet = await pickRoomCabinet(context, ref, title: 'Tủ cần kiểm');
-    if (cabinet == null || !mounted) return;
-    String? id;
-    await runAction(context, () async {
-      final audit = await ref.read(apiProvider).post('/api/inventory-audits', body: {'cabinetId': cabinet['cabinetId']});
-      id = (audit as Json)['auditId'] as String;
-    });
-    if (id == null || !mounted) return;
-    _refresh();
-    await context.push('/inventory/audits/$id');
-    _refresh();
-  }
-
   @override
   Widget build(BuildContext context) {
     final status = _statusFilters[_filter];
@@ -93,9 +79,6 @@ class _AuditsScreenState extends ConsumerState<AuditsScreen> {
                     onSelected: (f) => setState(() => _filter = f),
                   ),
                 ),
-                // Only lab staff count; inventory managers review and approve.
-                if (ref.watch(sessionProvider).user?.hasRole(Roles.labStaff) == true)
-                  IconButton(tooltip: 'Bắt đầu kiểm kê', onPressed: _start, icon: const Icon(CupertinoIcons.plus)),
                 const NotificationBell(),
               ]),
             ),
@@ -106,7 +89,7 @@ class _AuditsScreenState extends ConsumerState<AuditsScreen> {
                 builder: (page) => page.items.isEmpty
                     ? ListView(children: const [
                         SizedBox(height: 60),
-                        EmptyView('Chưa có phiên kiểm kê.\nBấm + để kiểm một tủ.', icon: CupertinoIcons.checkmark_rectangle),
+                        EmptyView('Chưa có phiên kiểm kê.', icon: CupertinoIcons.checkmark_rectangle),
                       ])
                     : PagedList<Json>(
                         firstPage: page,
