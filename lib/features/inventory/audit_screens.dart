@@ -595,7 +595,13 @@ class _AuditResultState extends ConsumerState<_AuditResult> {
           onPressed: _busy ? null : onTap,
           child: Text(label, style: AppText.subhead(color: AppColors.primary)),
         );
-    if (resolution == 'OtherCabinet' && fitsHere) return button('Chuyển về tủ này', () => _resolveExtra(e));
+    if (resolution == 'OtherCabinet' && fitsHere) {
+      // A plain move is the lab staff's; the inventory manager only sees who does it.
+      final user = ref.read(sessionProvider).user;
+      final movesUnits = user?.hasRole(Roles.admin) == true || user?.can(Permissions.borrowIssue) == true;
+      if (!movesUnits) return Text('Nhân viên lab chuyển', style: AppText.footnote());
+      return button('Chuyển về tủ này', () => _resolveExtra(e));
+    }
     if (resolution == 'Lost') return button(fitsHere ? 'Khôi phục về tủ này' : 'Khôi phục', () => _resolveExtra(e));
     if (resolution == 'Borrowed' && e['borrowRequestId'] != null) {
       return button('Mở đơn', () => context.push('/staff/borrow/${e['borrowRequestId']}'));
@@ -631,9 +637,7 @@ class _AuditResultState extends ConsumerState<_AuditResult> {
     final differences = waiting ? _submittedDifferences() : parseList(audit['differences'], (j) => j);
     final note = audit['note'] as String?;
     final extras = parseList(audit['extras'], (j) => j);
-    // Moving or restoring an extra unit is the lab staff's job (the server checks the lab), not the inventory manager's.
-    final user = ref.watch(sessionProvider).user;
-    final canResolve = user?.hasRole(Roles.admin) == true || user?.can(Permissions.borrowIssue) == true;
+    final canResolve = ref.watch(sessionProvider).user?.can(Permissions.componentManage) == true;
     return ListView(
       padding: const EdgeInsets.fromLTRB(16, 4, 16, 32),
       children: [
@@ -698,7 +702,7 @@ class _AuditResultState extends ConsumerState<_AuditResult> {
             ],
           ),
           if (extras.any((e) => e['resolution'] == 'Unknown' || e['resolution'] == 'NoLabel'))
-            const SectionFooter('Hàng chưa từng nhập kho: quản lý kho lập phiếu nhập kho trên web.'),
+            const SectionFooter('Hàng chưa từng nhập kho: lập phiếu nhập kho trên web.'),
         ],
       ],
     );

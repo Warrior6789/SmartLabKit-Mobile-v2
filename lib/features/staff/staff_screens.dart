@@ -1232,12 +1232,12 @@ class UnitDetailScreen extends ConsumerWidget {
         value: ref.watch(unitProvider(id)),
         onRefresh: () async => ref.invalidate(unitProvider(id)),
         builder: (u) {
+          final canManage = user.can('COMPONENT_MANAGE');
           final available = u['status'] == 'Available';
+          final enabled = canManage && available;
           final ownLab = myCabinetIds?.contains(u['cabinetId']) ?? false;
-          // Moving and retiring belong to the staff of the lab that holds the cabinet (or an Admin), not the inventory manager.
-          final handles = user.hasRole(Roles.admin) || (ownLab && user.can('BORROW_ISSUE'));
-          final canMove = handles && available;
-          final enabled = handles && available;
+          // Moving between cabinets is for the staff of the lab that holds it (or an Admin), not the inventory manager.
+          final canMove = (user.hasRole(Roles.admin) || (ownLab && user.can('BORROW_ISSUE'))) && available;
           final canReport = isStaff && ownLab && (available || u['status'] == 'Borrowed');
           return ListView(
             padding: const EdgeInsets.fromLTRB(16, 4, 16, 32),
@@ -1261,11 +1261,11 @@ class UnitDetailScreen extends ConsumerWidget {
                   if (u['note'] != null) ValueRow('Ghi chú', u['note'] as String),
                 ],
               ),
-              if (handles || canReport) const SectionCaption('Thao tác'),
-              if (handles || canReport) GroupedSection(
+              const SectionCaption('Thao tác'),
+              GroupedSection(
                 dividerIndent: 58,
                 children: [
-                  if (handles) GroupedRow(
+                  GroupedRow(
                     leading: SettingsIcon(CupertinoIcons.arrow_up_arrow_down, canMove ? AppColors.primary : _muted),
                     title: 'Chuyển sang tủ khác',
                     titleColor: canMove ? null : AppColors.textMuted,
@@ -1280,7 +1280,7 @@ class UnitDetailScreen extends ConsumerWidget {
                         ref.invalidate(unitProvider(id));
                       },
                     ),
-                  if (handles) GroupedRow(
+                  GroupedRow(
                     leading: SettingsIcon(CupertinoIcons.trash_fill, enabled ? AppColors.danger : _muted),
                     title: 'Thanh lý thiết bị cũ',
                     titleColor: enabled ? AppColors.danger : AppColors.textMuted,
@@ -1288,12 +1288,14 @@ class UnitDetailScreen extends ConsumerWidget {
                   ),
                 ],
               ),
-              if (!handles && isStaff && myCabinetIds != null && !ownLab)
+              if (!available)
+                const SectionFooter('Chỉ chuyển hoặc thanh lý được thiết bị đang sẵn có.')
+              else if (!canManage && isStaff && myCabinetIds != null && !ownLab)
                 const SectionFooter('Thiết bị thuộc lab khác, bạn chỉ xem được.')
-              else if (!handles)
-                const SectionFooter('Chuyển tủ và thanh lý do nhân viên phụ trách lab chứa tủ làm.')
-              else if (!available)
-                const SectionFooter('Chỉ chuyển hoặc thanh lý được thiết bị đang sẵn có.'),
+              else if (!canManage)
+                const SectionFooter('Chuyển được giữa các tủ trong lab này. Việc khác cần quản lý kho.')
+              else if (!canMove)
+                const SectionFooter('Chuyển tủ do nhân viên phụ trách lab chứa tủ làm.'),
             ],
           );
         },
