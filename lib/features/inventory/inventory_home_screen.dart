@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../core/api/api_client.dart';
+import '../../core/auth/current_user.dart';
 import '../../core/auth/session.dart';
 import '../../core/models.dart';
 import '../../core/theme.dart';
@@ -107,12 +108,15 @@ class InventoryHomeScreen extends ConsumerWidget {
                   placeholderHeight: 44,
                   builder: (context, openAudits) {
                     if (openAudits == 0) return const SizedBox.shrink();
+                    final user = ref.watch(sessionProvider).user;
+                    final reviewer =
+                        user?.can(Permissions.inventoryAuditApprove) == true && user?.hasRole(Roles.labStaff) != true;
                     return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-                      const SectionCaption('Kiểm kê chưa xong'),
+                      SectionCaption(reviewer ? 'Kiểm kê chờ duyệt' : 'Kiểm kê chưa xong'),
                       GroupedSection(children: [
                         GroupedRow(
                           leading: const SettingsIcon(CupertinoIcons.checkmark_rectangle_fill, AppColors.warning),
-                          title: '$openAudits phiên đang kiểm kê',
+                          title: reviewer ? '$openAudits phiên chờ bạn duyệt' : '$openAudits phiên đang kiểm kê',
                           onTap: () => onOpenTab(3),
                         ),
                       ]),

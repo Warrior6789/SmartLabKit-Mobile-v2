@@ -15,6 +15,9 @@ import 'inventory_widgets.dart';
 
 const _statusFilters = {'All': null, 'In progress': 'InProgress', 'To approve': 'Submitted', 'Completed': 'Completed'};
 
+/// Inventory managers only act on sent counts: no "in progress" tab, and no "all" that would mix them in.
+const _reviewerFilters = {'To approve': 'Submitted', 'Completed': 'Completed'};
+
 /// Same limit as the server (AuditConsumableCountRequestValidator.MaxQuantity).
 const _maxCount = 1000000;
 
@@ -32,10 +35,13 @@ final auditsProvider = FutureProvider.autoDispose.family<Paged<Json>, String?>((
 Future<Paged<Json>> _loadAudits(ApiClient api, String? status, int page) =>
     api.getPaged('/api/inventory-audits', (j) => j, query: {'status': status}, page: page, size: kPageSize);
 
+/// Counts that need the user: inventory managers see the ones waiting for approval, lab staff the ones still counting.
 final openAuditCountProvider = FutureProvider.autoDispose<int>((ref) async {
+  final user = ref.watch(sessionProvider).user;
+  final reviewer = user?.can(Permissions.inventoryAuditApprove) == true && user?.hasRole(Roles.labStaff) != true;
   final page = await ref
       .watch(apiProvider)
-      .getPaged('/api/inventory-audits', (j) => j, query: {'status': 'InProgress'}, size: 1);
+      .getPaged('/api/inventory-audits', (j) => j, query: {'status': reviewer ? 'Submitted' : 'InProgress'}, size: 1);
   return page.totalCount;
 });
 
@@ -43,7 +49,7 @@ final auditDetailProvider = FutureProvider.autoDispose.family<Json, String>((ref
   return await ref.watch(apiProvider).get('/api/inventory-audits/$id') as Json;
 });
 
-/// Audits tab: every cabinet audit, newest first. Start one from here.
+/// Audits tab: cabinet audits, newest first. Lab staff see every count; inventory managers only the sent ones.
 class AuditsScreen extends ConsumerStatefulWidget {
   const AuditsScreen({super.key});
 
@@ -53,8 +59,10 @@ class AuditsScreen extends ConsumerStatefulWidget {
 
 class _AuditsScreenState extends ConsumerState<AuditsScreen> {
   // Inventory managers open on the counts waiting for them; lab staff on every count.
-  late String _filter =
-      ref.read(sessionProvider).user?.can(Permissions.inventoryAuditApprove) == true ? 'To approve' : 'All';
+  late final bool _reviewer = ref.read(sessionProvider).user?.can(Permissions.inventoryAuditApprove) == true &&
+      ref.read(sessionProvider).user?.hasRole(Roles.labStaff) != true;
+  late final Map<String, String?> _filters = _reviewer ? _reviewerFilters : _statusFilters;
+  late String _filter = _reviewer ? 'To approve' : 'All';
 
   void _refresh() {
     ref.invalidate(auditsProvider);
@@ -63,7 +71,7 @@ class _AuditsScreenState extends ConsumerState<AuditsScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final status = _statusFilters[_filter];
+    final status = _filters[_filter];
     return Scaffold(
       body: SafeArea(
         bottom: false,
@@ -74,7 +82,7 @@ class _AuditsScreenState extends ConsumerState<AuditsScreen> {
               child: Row(children: [
                 Expanded(
                   child: FilterBar(
-                    labels: _statusFilters.keys.toList(),
+                    labels: _filters.keys.toList(),
                     selected: _filter,
                     onSelected: (f) => setState(() => _filter = f),
                   ),
