@@ -279,8 +279,11 @@ class IssueDetailScreen extends ConsumerWidget {
                   ValueRow('Thời gian', formatDateTime(issue.createdAt)),
                   if (borrow != null) ValueRow('Đơn mượn', '#${borrow['borrowRequestCode']}'),
                   if (borrow?['requesterFullName'] != null) ValueRow('Người mượn', borrow!['requesterFullName'] as String),
-                  if (issue.resolvedByName != null) ValueRow('Người xử lý', issue.resolvedByName!),
-                  if (issue.resolvedAt != null) ValueRow('Thời gian xử lý', formatDateTime(issue.resolvedAt)),
+                  // Lab staff record and confirm in one step, so the handler is only shown when it is someone else.
+                  if (issue.resolvedByName != null && issue.resolvedByName != issue.reportedByName) ...[
+                    ValueRow('Người xử lý', issue.resolvedByName!),
+                    if (issue.resolvedAt != null) ValueRow('Thời gian xử lý', formatDateTime(issue.resolvedAt)),
+                  ],
                 ],
               ),
               if (canResolve && loanRequestId != null)
