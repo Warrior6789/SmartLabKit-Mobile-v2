@@ -13,6 +13,7 @@ import '../../core/models.dart';
 import '../../core/theme.dart';
 import '../../core/widgets/common.dart';
 import '../staff/staff_pickers.dart';
+import '../staff/staff_screens.dart';
 import 'issue_screens.dart';
 
 /// Lab staff record a unit as broken, burnt or lost: find the loan (student card, student code, request code or unit
@@ -274,7 +275,8 @@ class _NewIssueReportScreenState extends ConsumerState<NewIssueReportScreen> {
     } else if (!replace) {
       showMessage(context, 'Đã ghi nhận sự cố ${item['itemCode']}');
     } else if (created['replacementBorrowItemId'] != null) {
-      showMessage(context, 'Đã ghi nhận sự cố, giờ hãy giao thiết bị thay thế trong đơn mượn');
+      await _offerReplacement(item, created['replacementBorrowItemId'] as String);
+      if (!mounted) return;
     } else {
       showMessage(context, 'Đã ghi nhận sự cố, nhưng lab vừa hết thiết bị để đổi');
     }
@@ -294,6 +296,25 @@ class _NewIssueReportScreenState extends ConsumerState<NewIssueReportScreen> {
         return () => _order = fresh;
       });
     }
+  }
+
+  /// Right after recording, the lab can hand the replacement over here (pick the unit, take the photo)
+  /// instead of opening the borrow request later.
+  Future<void> _offerReplacement(Json item, String replacementLineId) async {
+    final loanId = _borrow?['borrowRequestId'] as String?;
+    final now = await confirmAction(
+      context,
+      'Đã ghi nhận sự cố ${item['itemCode']}. Đơn có thêm một thiết bị thay thế chờ giao. Giao ngay cho sinh viên?',
+      confirm: 'Giao ngay',
+      cancel: 'Để sau',
+    );
+    if (!now || loanId == null || !mounted) return;
+    final request = await _loadOrder(loanId);
+    final line = request.items.where((i) => i.id == replacementLineId).firstOrNull;
+    if (line == null || !mounted) return;
+    await Navigator.of(context).push(
+      CupertinoPageRoute<bool>(builder: (_) => IssueReplacementScreen(request: request, line: line)),
+    );
   }
 
   List<Widget> _findStep() {

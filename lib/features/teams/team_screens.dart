@@ -10,6 +10,7 @@ import '../../core/models.dart';
 import '../../core/theme.dart';
 import '../../core/widgets/common.dart';
 import '../notifications/notifications_screen.dart';
+import '../projects/project_screens.dart';
 
 final myClassesProvider = FutureProvider.autoDispose<List<ClassInfo>>((ref) {
   return ref.watch(apiProvider).getList('/api/classes/my', ClassInfo.new);
@@ -493,6 +494,7 @@ class _TeamAndProject extends ConsumerWidget {
             ),
           ],
         ),
+        _TeamSteps(classId: classId, project: project),
         const SectionCaption('Đề tài'),
         if (project != null)
           GroupedSection(
@@ -532,6 +534,112 @@ class _TeamAndProject extends ConsumerWidget {
               ),
             ],
           ),
+      ],
+    );
+  }
+}
+
+/// Where the team is, like the web team card: team → project → lecturer approval → pickup → final submission.
+/// Done steps get a green tick; the current one is highlighted with a one-line hint.
+class _TeamSteps extends ConsumerWidget {
+  const _TeamSteps({required this.classId, required this.project});
+
+  final String classId;
+  final Project? project;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final formation = ref.watch(teamFormationProvider(classId)).value;
+    final choosingOpen = formation?['studentsCanChangeTeams'] == true;
+    final p = project == null ? null : (ref.watch(projectDetailProvider(project!.id)).value ?? project);
+    final status = p?.status ?? '';
+    final finalStatus = p?.finalStatus ?? '';
+    final live = (p?.borrowRequests ?? const <BorrowSummary>[])
+        .where((b) => b.status != 'Cancelled' && b.status != 'Rejected')
+        .toList();
+    final received = live.any((b) => b.status == 'Borrowing' || b.status == 'Overdue' || b.status == 'Returned');
+    final approved = status == 'Approved';
+
+    var projectHint = 'Trưởng nhóm tạo đề tài và chọn linh kiện.';
+    if (status == 'Draft') projectHint = 'Đề tài đang nháp, trưởng nhóm gửi duyệt khi xong.';
+    if (status == 'Rejected') projectHint = 'Giảng viên trả lại đề tài, sửa rồi gửi duyệt lại.';
+    var borrowHint = 'Chờ lab chuẩn bị đồ và hẹn ngày nhận.';
+    if (live.any((b) => b.status == 'Ready')) borrowHint = 'Lab đã hẹn ngày, mang thẻ sinh viên đến nhận đồ.';
+    var finalHint = 'Nộp báo cáo PDF khi làm xong.';
+    if (finalStatus == 'Pending') finalHint = 'Đã nộp, chờ giảng viên xác nhận.';
+    if (finalStatus == 'Returned') finalHint = 'Giảng viên trả lại bài nộp, sửa rồi nộp lại.';
+
+    final steps = [
+      ('Lập nhóm', !choosingOpen || p != null, 'Nhóm vẫn đổi thành viên được tới hết hạn chọn nhóm.'),
+      ('Đăng ký đề tài', status == 'Submitted' || approved, projectHint),
+      ('Giảng viên duyệt', approved, 'Đề tài đang chờ giảng viên duyệt.'),
+      ('Nhận linh kiện', approved && (received || live.isEmpty), borrowHint),
+      ('Nộp bài cuối', finalStatus == 'Accepted', finalHint),
+    ];
+    final current = steps.indexWhere((s) => !s.$2);
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        const SectionCaption('Tiến độ'),
+        Container(
+          padding: const EdgeInsets.fromLTRB(14, 14, 14, 4),
+          decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(AppRadius.md)),
+          child: Column(
+            children: [
+              for (var i = 0; i < steps.length; i++)
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 10),
+                  child: Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Container(
+                        width: 22,
+                        height: 22,
+                        alignment: Alignment.center,
+                        decoration: BoxDecoration(
+                          shape: BoxShape.circle,
+                          color: steps[i].$2
+                              ? AppColors.success
+                              : i == current
+                              ? AppColors.primary
+                              : AppColors.fill,
+                        ),
+                        child: steps[i].$2
+                            ? const Icon(CupertinoIcons.checkmark, size: 12, color: Colors.white)
+                            : Text(
+                                '${i + 1}',
+                                style: AppText.footnote(
+                                  color: i == current ? Colors.white : AppColors.textMuted,
+                                  weight: FontWeight.w600,
+                                ),
+                              ),
+                      ),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              steps[i].$1,
+                              style: AppText.body(color: steps[i].$2 ? AppColors.textMuted : AppColors.label)
+                                  .copyWith(fontWeight: i == current ? FontWeight.w600 : FontWeight.w400),
+                            ),
+                            if (i == current) Text(steps[i].$3, style: AppText.footnote(color: AppColors.primary)),
+                          ],
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              if (current == -1)
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 10),
+                  child: Text('Nhóm đã hoàn thành đề tài.', style: AppText.footnote(color: AppColors.success)),
+                ),
+            ],
+          ),
+        ),
       ],
     );
   }

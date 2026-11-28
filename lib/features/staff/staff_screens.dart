@@ -289,6 +289,8 @@ class _StaffQueueScreenState extends ConsumerState<StaffQueueScreen> {
 List<Widget> staffBorrowActions(BuildContext context, WidgetRef ref, BorrowRequest r) {
   void refresh() => ref.invalidate(borrowDetailProvider(r.id));
   final pendingReplacements = r.items.where((i) => i.status == 'Pending' && r.isActiveLoan).toList();
+  final openSlip = r.returnSlips.where((s) => s['status'] == 'Approved').firstOrNull ??
+      r.returnSlips.where((s) => s['status'] == 'Pending').firstOrNull;
 
   /// True when the opened screen finished the request's step and the staff should go back to the queue.
   Future<void> open(Widget screen) async {
@@ -406,11 +408,34 @@ List<Widget> staffBorrowActions(BuildContext context, WidgetRef ref, BorrowReque
     if (r.status == 'Approved')
       FilledButton(onPressed: labAccept, child: const Text('Chấp nhận đơn')),
     if (r.status == 'Ready') ...[
-      FilledButton(onPressed: () => open(HandoverScreen(request: r)), child: const Text('Xác minh và bàn giao')),
+      FilledButton(
+        onPressed: r.beforePickupDay ? null : () => open(HandoverScreen(request: r)),
+        child: const Text('Xác minh và bàn giao'),
+      ),
+      if (r.beforePickupDay)
+        Padding(
+          padding: const EdgeInsets.only(top: 6),
+          child: Text('Hẹn nhận ${formatDate(r.borrowDate!)}', textAlign: TextAlign.center, style: AppText.footnote()),
+        ),
       CupertinoButton(onPressed: changePickupDay, child: const Text('Đổi ngày hẹn nhận')),
     ],
-    if (r.isActiveLoan)
-      FilledButton(onPressed: () => open(ReturnScreen(request: r)), child: const Text('Kiểm tra nhận trả')),
+    // Goods come back only on the student's return slip: approve it first, then receive on it.
+    if (r.isActiveLoan) ...[
+      if (openSlip == null)
+        const FilledButton(onPressed: null, child: Text('Chờ SV gửi phiếu trả'))
+      else
+        FilledButton(
+          onPressed: () async {
+            await context.push('/return-slips/${openSlip['returnSlipId']}');
+            refresh();
+          },
+          child: Text(
+            openSlip['status'] == 'Approved'
+                ? 'Nhận trả theo phiếu ${openSlip['slipCode']}'
+                : 'Duyệt phiếu trả ${openSlip['slipCode']}',
+          ),
+        ),
+    ],
     if (r.canCancel) ...[
       const SizedBox(height: 4),
       CupertinoButton(
@@ -720,6 +745,9 @@ class _ReturnScreenState extends ConsumerState<ReturnScreen> {
       if (item.itemCode != null) 'Thiết bị ${item.itemCode}',
       if (item.serialNumber != null) 'Serial ${item.serialNumber}',
       if (item.isConsumable) 'Đã giao ${item.quantity} ${item.unit}',
+      // Each unit goes back to the cabinet it came from; a damaged or lost one is not shelved.
+      if (!item.isConsumable && item.cabinetCode != null)
+        ['Damaged', 'Lost'].contains(_conditions[item.id]) ? 'Không cất lại' : 'Trả về tủ ${item.cabinetCode}',
     ].join(' · ');
     final returned = _quantities.containsKey(item.id);
     final qty = _quantities[item.id] ?? 0;
@@ -824,6 +852,10 @@ class _ReturnScreenState extends ConsumerState<ReturnScreen> {
         padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
         children: [
           _RequesterSection(r),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(4, 8, 4, 0),
+            child: Text('Mượn và trả tại ${r.labLabel}', style: AppText.footnote()),
+          ),
           const SectionCaption('Ảnh nhận trả'),
           if (_photo == null)
             _StepRow(CupertinoIcons.camera_fill, AppColors.primary, 'Chụp đồ đã trả', onTap: _takePhoto)

@@ -11,6 +11,8 @@ void openReference(BuildContext context, String? refType, String? refId, {bool s
       context.push(staff ? '/staff/borrow/$refId' : '/borrow/$refId');
       break;
     case 'Project':
+    // A final submission opens the project: the lecturer confirms or returns it there, the team sees the result.
+    case 'FinalSubmission':
       context.push('/projects/$refId');
       break;
     case 'Team':

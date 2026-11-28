@@ -127,7 +127,6 @@ class _CreateReturnSlipScreenState extends ConsumerState<CreateReturnSlipScreen>
       if (widget.preselected.contains(i.id)) i.id,
   };
   final _quantities = <String, TextEditingController>{};
-  final _note = TextEditingController();
   bool _saving = false;
 
   TextEditingController _quantity(String id) => _quantities.putIfAbsent(id, TextEditingController.new);
@@ -137,7 +136,6 @@ class _CreateReturnSlipScreenState extends ConsumerState<CreateReturnSlipScreen>
     for (final c in _quantities.values) {
       c.dispose();
     }
-    _note.dispose();
     super.dispose();
   }
 
@@ -152,12 +150,11 @@ class _CreateReturnSlipScreenState extends ConsumerState<CreateReturnSlipScreen>
       lines.add({'borrowItemId': item.id, 'quantity': quantity});
     }
     setState(() => _saving = true);
-    final note = _note.text.trim();
     String? slipId;
     final ok = await runAction(context, () async {
       final slip = await ref.read(apiProvider).post(
         '/api/borrow-requests/${widget.request.id}/return-slips',
-        body: {'note': note.isEmpty ? null : note, 'lines': lines},
+        body: {'note': null, 'lines': lines},
       ) as Json;
       slipId = slip['returnSlipId'] as String;
     }, success: 'Đã gửi phiếu trả');
@@ -224,16 +221,6 @@ class _CreateReturnSlipScreenState extends ConsumerState<CreateReturnSlipScreen>
                       : null,
                 ),
             ],
-          ),
-          const SizedBox(height: 16),
-          CupertinoTextField(
-            controller: _note,
-            placeholder: 'Ghi chú (không bắt buộc)',
-            padding: const EdgeInsets.all(14),
-            maxLines: 3,
-            minLines: 1,
-            maxLength: 500,
-            decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(AppRadius.md)),
           ),
           const SectionFooter('Lab sẽ báo ngày mang lên.'),
         ],

@@ -338,7 +338,7 @@ class ProjectDetailScreen extends ConsumerWidget {
                     for (final b in p.borrowRequests.where((b) => !_historyStatuses.contains(b.status)))
                       GroupedRow(
                         title: '#${b.requestCode}',
-                        subtitle: 'Hạn ${formatDate(b.dueDate)}',
+                        subtitle: b.isSupplementary ? 'Mượn thêm · Hạn ${formatDate(b.dueDate)}' : 'Hạn ${formatDate(b.dueDate)}',
                         trailing: StatusBadge(b.displayStatus),
                         onTap: () => context.push('/borrow/${b.id}'),
                       ),
@@ -686,7 +686,7 @@ class _Deliverables extends ConsumerWidget {
     return GroupedSection(
       dividerIndent: 52,
       children: [
-        fileRow('Báo cáo (PDF)', 'report', project.reportUrl),
+        fileRow('Báo cáo (PDF, bắt buộc)', 'report', project.reportUrl),
         fileRow('Mã nguồn (ZIP)', 'source-code', project.sourceCodeUrl),
         linkRow('Kho GitHub', 'githubUrl', project.githubUrl),
         linkRow('Link slide', 'slideUrl', project.slideUrl),

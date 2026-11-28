@@ -172,6 +172,10 @@ class BorrowSummary {
   String get displayStatus => _borrowStatusLabelKey(status);
   String get roomCode => json['roomCode'] as String;
   DateTime get dueDate => parseDate(json['dueDate'])!;
+  String? get purpose => json['purpose'] as String?;
+
+  /// A "Mượn thêm" request: the server writes its purpose as "Mượn bổ sung cho project: ...".
+  bool get isSupplementary => (purpose ?? '').trim().toLowerCase().startsWith('mượn bổ sung');
 }
 
 class Project {
@@ -231,6 +235,9 @@ class BorrowItem {
   String? get componentItemId => json['componentItemId'] as String?;
   String? get itemCode => json['itemCode'] as String?;
   String? get serialNumber => json['serialNumber'] as String?;
+
+  /// Cabinet the unit was taken from; it goes back there when returned in good shape. Null for consumables.
+  String? get cabinetCode => json['cabinetCode'] as String?;
   int? get returnedQuantity => json['returnedQuantity'] as int?;
   String? get returnCondition => json['returnCondition'] as String?;
 
@@ -353,6 +360,15 @@ class BorrowRequest {
 
   bool get canCancel => status == 'Approved' || status == 'Ready';
   bool get isActiveLoan => status == 'Borrowing' || status == 'Overdue';
+
+  /// A "Mượn thêm" request: the server writes its purpose as "Mượn bổ sung cho project: ...".
+  bool get isSupplementary => (purpose ?? '').trim().toLowerCase().startsWith('mượn bổ sung');
+
+  /// Goods are handed over from the pickup day on, never before (the server refuses too).
+  bool get beforePickupDay {
+    final day = borrowDate;
+    return status == 'Ready' && day != null && DateTime.now().isBefore(day);
+  }
 
   /// Return slips of this request, newest first: returnSlipId, slipCode, status, appointmentDate, itemCount.
   List<Json> get returnSlips => parseList(json['returnSlips'], (j) => j);
