@@ -23,6 +23,9 @@ void openReference(BuildContext context, String? refType, String? refId, {bool s
         context.push('/teams/$refId');
       }
       break;
+    case 'ReturnSlip':
+      context.push('/return-slips/$refId');
+      break;
     case 'InventoryAudit':
       context.push('/inventory/audits/$refId');
       break;
