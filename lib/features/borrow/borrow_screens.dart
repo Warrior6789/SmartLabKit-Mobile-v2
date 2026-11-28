@@ -169,9 +169,29 @@ class BorrowCard extends StatelessWidget {
         title: showRequester ? r.requesterName : (r.projectTitle ?? '#${r.requestCode}'),
         subtitle:
             '#${r.requestCode} · ${r.itemCount} món · Hạn ${formatDate(r.dueDate)}',
-        trailing: StatusBadge(r.displayStatus),
+        trailing: r.isSupplementary
+            ? Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.end,
+                children: [const SupplementaryTag(), const SizedBox(height: 4), StatusBadge(r.displayStatus)],
+              )
+            : StatusBadge(r.displayStatus),
         onTap: onTap ?? () => context.push('/borrow/${r.id}'),
       ),
+    );
+  }
+}
+
+/// Small amber "Mượn thêm" tag, so a supplementary request is not mistaken for the project's first one.
+class SupplementaryTag extends StatelessWidget {
+  const SupplementaryTag({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+      decoration: BoxDecoration(color: const Color(0xFFFEF3C7), borderRadius: BorderRadius.circular(10)),
+      child: Text('Mượn thêm', style: AppText.footnote(color: const Color(0xFFB45309), weight: FontWeight.w600)),
     );
   }
 }

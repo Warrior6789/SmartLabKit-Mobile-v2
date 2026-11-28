@@ -361,8 +361,9 @@ class BorrowRequest {
   bool get canCancel => status == 'Approved' || status == 'Ready';
   bool get isActiveLoan => status == 'Borrowing' || status == 'Overdue';
 
-  /// A "Mượn thêm" request: the server writes its purpose as "Mượn bổ sung cho project: ...".
-  bool get isSupplementary => (purpose ?? '').trim().toLowerCase().startsWith('mượn bổ sung');
+  /// A "Mượn thêm" request: the server says so in lists and details (its purpose starts with "Mượn bổ sung").
+  bool get isSupplementary =>
+      json['isSupplementary'] as bool? ?? (purpose ?? '').trim().toLowerCase().startsWith('mượn bổ sung');
 
   /// Goods are handed over from the pickup day on, never before (the server refuses too).
   bool get beforePickupDay {

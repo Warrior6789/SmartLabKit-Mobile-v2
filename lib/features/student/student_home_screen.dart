@@ -673,7 +673,7 @@ class _BorrowWidget extends StatelessWidget {
                     ),
                     const SizedBox(height: 1),
                     Text(
-                      '${r.itemCount} món · ${r.roomCode}',
+                      '${r.isSupplementary ? 'Mượn thêm · ' : ''}${r.itemCount} món · ${r.roomCode}',
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: AppText.footnote(),
