@@ -205,6 +205,15 @@ class BorrowDetailScreen extends ConsumerWidget {
   final String id;
   final BorrowActionsBuilder? staffActions;
 
+  Future<void> _removePhoto(BuildContext context, WidgetRef ref, HandoverPhoto photo) async {
+    if (!await confirmAction(context, 'Gỡ ảnh này khỏi đơn?')) return;
+    if (!context.mounted) return;
+    final ok = await runAction(context, () async {
+      await ref.read(apiProvider).delete('/api/borrow-requests/$id/photos/${photo.id}');
+    }, success: 'Đã gỡ ảnh');
+    if (ok) ref.invalidate(borrowDetailProvider(id));
+  }
+
   Future<void> _cancel(BuildContext context, WidgetRef ref) async {
     final reason = await askText(
       context,
@@ -380,12 +389,32 @@ class BorrowDetailScreen extends ConsumerWidget {
                         for (final p in r.photos.where((p) => p.photoType == group.$1))
                           Padding(
                             padding: const EdgeInsets.only(right: 8),
-                            child: GestureDetector(
-                              onTap: () => _showPhoto(context, p.photoUrl),
-                              child: ClipRRect(
-                                borderRadius: BorderRadius.circular(AppRadius.md),
-                                child: Image.network(p.photoUrl, width: 128, height: 96, fit: BoxFit.cover),
-                              ),
+                            child: Stack(
+                              children: [
+                                GestureDetector(
+                                  onTap: () => _showPhoto(context, p.photoUrl),
+                                  child: ClipRRect(
+                                    borderRadius: BorderRadius.circular(AppRadius.md),
+                                    child: Image.network(p.photoUrl, width: 128, height: 96, fit: BoxFit.cover),
+                                  ),
+                                ),
+                                // Lab staff drop a photo that is not used yet: an issue photo before the hand-over,
+                                // a return photo while the loan is open (the server refuses one already used).
+                                if (staffActions != null &&
+                                    ((p.photoType == 'Issue' && r.status == 'Ready') || (p.photoType == 'Return' && r.isActiveLoan)))
+                                  Positioned(
+                                    top: 4,
+                                    right: 4,
+                                    child: GestureDetector(
+                                      onTap: () => _removePhoto(context, ref, p),
+                                      child: Container(
+                                        padding: const EdgeInsets.all(4),
+                                        decoration: const BoxDecoration(color: Color(0x99000000), shape: BoxShape.circle),
+                                        child: const Icon(CupertinoIcons.xmark, color: Colors.white, size: 14),
+                                      ),
+                                    ),
+                                  ),
+                              ],
                             ),
                           ),
                       ],
