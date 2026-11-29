@@ -304,7 +304,6 @@ class BorrowDetailScreen extends ConsumerWidget {
                   for (final item in r.items)
                     _ItemRow(
                       item,
-                      slip: r.returnSlips.where((s) => s['returnSlipId'] == item.returnSlipId).firstOrNull,
                       onReport: staffActions != null && r.isActiveLoan && item.status == 'Issued' && item.itemCode != null
                           ? () async {
                               await context.push('/issues/new', extra: item.itemCode);
@@ -415,12 +414,9 @@ void _showPhoto(BuildContext context, String url) {
 }
 
 class _ItemRow extends StatelessWidget {
-  const _ItemRow(this.item, {this.slip, this.onReport});
+  const _ItemRow(this.item, {this.onReport});
 
   final BorrowItem item;
-
-  /// The open return slip this line is on.
-  final Json? slip;
   final VoidCallback? onReport;
 
   @override
@@ -436,10 +432,7 @@ class _ItemRow extends StatelessWidget {
         mainAxisSize: MainAxisSize.min,
         children: [
           // Pending here means not handed over yet: the request itself is already approved.
-          if (slip != null)
-            statusText(slipStatusText(slip!['status'] as String, parseDate(slip!['appointmentDate'])))
-          else
-            StatusBadge(item.status == 'Pending' ? 'Chờ giao' : item.status),
+          StatusBadge(item.status == 'Pending' ? 'Chờ giao' : item.status),
           if (onReport != null)
             CupertinoButton(
               padding: const EdgeInsets.only(left: 8),
