@@ -492,6 +492,12 @@ class _HandoverScreenState extends ConsumerState<HandoverScreen> {
     if (photo != null) setState(() => _photo = photo);
   }
 
+  Future<void> _removePhoto() async {
+    if (await removeHandoverPhoto(context, ref, requestId: r.id, photo: _photo!) && mounted) {
+      setState(() => _photo = null);
+    }
+  }
+
   Future<void> _submit() async {
     final perUnit = r.items.where((i) => !i.isConsumable).toList();
     if (_photo == null) return showMessage(context, 'Chụp ảnh linh kiện cùng thẻ sinh viên trước', error: true);
@@ -538,7 +544,7 @@ class _HandoverScreenState extends ConsumerState<HandoverScreen> {
             _StepRow(CupertinoIcons.person_crop_rectangle_fill, AppColors.indigo, 'Chụp linh kiện cùng thẻ sinh viên',
                 onTap: _takePhoto)
           else ...[
-            PhotoResultCard(_photo!, onRetake: _takePhoto),
+            PhotoResultCard(_photo!, onRetake: _takePhoto, onRemove: _removePhoto),
             if (_photo!.aiResult != 'Match') ...[
               const SizedBox(height: 10),
               CupertinoTextField(
@@ -685,6 +691,12 @@ class _ReturnScreenState extends ConsumerState<ReturnScreen> {
   Future<void> _takePhoto() async {
     final photo = await takeHandoverPhoto(context, ref, requestId: r.id, photoType: 'Return');
     if (photo != null) setState(() => _photo = photo);
+  }
+
+  Future<void> _removePhoto() async {
+    if (await removeHandoverPhoto(context, ref, requestId: r.id, photo: _photo!) && mounted) {
+      setState(() => _photo = null);
+    }
   }
 
   Future<void> _takeDamagePhoto(BorrowItem item) async {
@@ -867,7 +879,7 @@ class _ReturnScreenState extends ConsumerState<ReturnScreen> {
           if (_photo == null)
             _StepRow(CupertinoIcons.camera_fill, AppColors.primary, 'Chụp đồ đã trả', onTap: _takePhoto)
           else
-            PhotoResultCard(_photo!, onRetake: _takePhoto),
+            PhotoResultCard(_photo!, onRetake: _takePhoto, onRemove: _removePhoto),
           const SectionCaption('Tình trạng từng món'),
           if (_lines.isEmpty)
             GroupedSection(children: [
@@ -947,6 +959,12 @@ class _IssueReplacementScreenState extends ConsumerState<IssueReplacementScreen>
     if (p != null) setState(() => _photo = p);
   }
 
+  Future<void> _removePhoto() async {
+    if (await removeHandoverPhoto(context, ref, requestId: widget.request.id, photo: _photo!) && mounted) {
+      setState(() => _photo = null);
+    }
+  }
+
   Future<void> _submit() async {
     if (_photo == null || _unit == null) return;
     if (_photo!.aiResult != 'Match' && _override.text.trim().isEmpty) {
@@ -986,7 +1004,7 @@ class _IssueReplacementScreenState extends ConsumerState<IssueReplacementScreen>
             _StepRow(CupertinoIcons.person_crop_rectangle_fill, AppColors.indigo, 'Chụp linh kiện cùng thẻ sinh viên',
                 onTap: _takePhoto)
           else ...[
-            PhotoResultCard(_photo!, onRetake: _takePhoto),
+            PhotoResultCard(_photo!, onRetake: _takePhoto, onRemove: _removePhoto),
             if (_photo!.aiResult != 'Match') ...[
               const SizedBox(height: 10),
               CupertinoTextField(

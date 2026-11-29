@@ -278,16 +278,59 @@ Future<HandoverPhoto?> takeHandoverPhoto(
   final file = await _pickPhoto(context);
   if (file == null || !context.mounted) return null;
   HandoverPhoto? photo;
-  await runAction(context, () async {
-    final form = FormData.fromMap({
-      'file': MultipartFile.fromBytes(await file.readAsBytes(), filename: file.name),
-      'photoType': photoType,
+  final message = photoType == 'Issue'
+      ? 'Đang tải ảnh lên, AI đang kiểm tra thẻ sinh viên và linh kiện...'
+      : 'Đang tải ảnh lên...';
+  await _withProgress(context, message, () async {
+    await runAction(context, () async {
+      final form = FormData.fromMap({
+        'file': MultipartFile.fromBytes(await file.readAsBytes(), filename: file.name),
+        'photoType': photoType,
+      });
+      photo = HandoverPhoto(
+        await ref.read(apiProvider).post('/api/borrow-requests/$requestId/photos', body: form) as Json,
+      );
     });
-    photo = HandoverPhoto(
-      await ref.read(apiProvider).post('/api/borrow-requests/$requestId/photos', body: form) as Json,
-    );
   });
   return photo;
+}
+
+/// Covers the screen with a spinner and [message] while [action] runs (upload plus AI reading takes a few seconds),
+/// so the staff know the photo is being checked and do not tap again.
+Future<void> _withProgress(BuildContext context, String message, Future<void> Function() action) async {
+  final navigator = Navigator.of(context, rootNavigator: true);
+  showCupertinoDialog<void>(
+    context: context,
+    barrierDismissible: false,
+    builder: (_) => PopScope(
+      canPop: false,
+      child: CupertinoAlertDialog(
+        content: Padding(
+          padding: const EdgeInsets.only(top: 8),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              const CupertinoActivityIndicator(radius: 14),
+              const SizedBox(height: 12),
+              Text(message, textAlign: TextAlign.center, style: AppText.subhead(color: AppColors.label)),
+            ],
+          ),
+        ),
+      ),
+    ),
+  );
+  try {
+    await action();
+  } finally {
+    navigator.pop();
+  }
+}
+
+/// Takes a handover photo off the request (the server refuses one already used for a hand-over). True when it is gone.
+Future<bool> removeHandoverPhoto(BuildContext context, WidgetRef ref, {required String requestId, required HandoverPhoto photo}) {
+  return runAction(context, () async {
+    await ref.read(apiProvider).delete('/api/borrow-requests/$requestId/photos/${photo.id}');
+  });
 }
 
 /// Camera or library, sized for an upload.
@@ -308,11 +351,13 @@ Future<String?> scanStudentCard(BuildContext context, WidgetRef ref) async {
   final file = await _pickPhoto(context);
   if (file == null || !context.mounted) return null;
   Json? reading;
-  await runAction(context, () async {
+  await _withProgress(context, 'AI đang đọc thẻ sinh viên...', () async {
+    await runAction(context, () async {
     final form = FormData.fromMap({
       'file': MultipartFile.fromBytes(await file.readAsBytes(), filename: file.name),
     });
     reading = await ref.read(apiProvider).post('/api/borrow-requests/read-student-card', body: form) as Json;
+    });
   });
   final result = reading;
   if (result == null || !context.mounted) return null;
@@ -327,10 +372,13 @@ Future<String?> scanStudentCard(BuildContext context, WidgetRef ref) async {
 }
 
 class PhotoResultCard extends StatelessWidget {
-  const PhotoResultCard(this.photo, {super.key, this.onRetake});
+  const PhotoResultCard(this.photo, {super.key, this.onRetake, this.onRemove});
 
   final HandoverPhoto photo;
   final VoidCallback? onRetake;
+
+  /// The ✕ on the photo: drops it so the staff take a new one.
+  final VoidCallback? onRemove;
 
   @override
   Widget build(BuildContext context) {
@@ -340,7 +388,24 @@ class PhotoResultCard extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Image.network(photo.photoUrl, height: 180, fit: BoxFit.cover),
+          Stack(
+            children: [
+              Image.network(photo.photoUrl, height: 180, width: double.infinity, fit: BoxFit.cover),
+              if (onRemove != null)
+                Positioned(
+                  top: 8,
+                  right: 8,
+                  child: GestureDetector(
+                    onTap: onRemove,
+                    child: Container(
+                      padding: const EdgeInsets.all(6),
+                      decoration: const BoxDecoration(color: Color(0x99000000), shape: BoxShape.circle),
+                      child: const Icon(CupertinoIcons.xmark, color: Colors.white, size: 18),
+                    ),
+                  ),
+                ),
+            ],
+          ),
           GroupedRow(
             title: photo.photoType == 'Issue' ? 'Ảnh giao linh kiện' : 'Ảnh nhận trả',
             trailing: photo.aiResult == null ? null : StatusBadge(photo.aiResult!),
