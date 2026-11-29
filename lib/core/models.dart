@@ -261,44 +261,17 @@ class HandoverPhoto {
   String get photoUrl => json['photoUrl'] as String;
   String? get aiResult => json['aiResult'] as String?;
 
-  /// What the AI read on the student card, in words; null when the photo was not checked.
-  String? get aiSummary {
+  /// The AI reading of the photo (student card and components); null when the photo was not checked.
+  Json? get aiDetail {
     final raw = json['aiDetail'] as String?;
     if (raw == null || raw.isEmpty) return null;
-    final Object? detail;
     try {
-      detail = jsonDecode(raw);
+      final detail = jsonDecode(raw);
+      if (detail is Map<String, dynamic>) return detail;
     } on FormatException {
       return null;
     }
-    if (detail is! Map<String, dynamic>) return null;
-    if (detail['aiAvailable'] != true) return 'AI chưa đọc được ảnh, hãy tự đối chiếu thẻ';
-    final read = [detail['fullName'], detail['studentCode']].whereType<String>().where((v) => v.isNotEmpty).join(' · ');
-    final expected = detail['expectedStudentCode'] as String?;
-    return [
-      if (detail['isStudentCard'] != true) 'AI không thấy thẻ sinh viên trong ảnh'
-      else ...[
-        read.isEmpty ? 'AI không đọc được tên và MSSV' : 'AI đọc: $read',
-        if (aiResult != 'Match' && expected != null && expected.isNotEmpty) 'MSSV của đơn: $expected',
-      ],
-      ..._componentLines(detail),
-    ].join('\n');
-  }
-
-  /// Components the AI counted in the photo against the request. Only a hint: they never stop the hand-over.
-  static List<String> _componentLines(Map<String, dynamic> detail) {
-    final components = (detail['components'] as List? ?? []).whereType<Map<String, dynamic>>().toList();
-    if (components.isEmpty) return const [];
-    final others = (detail['otherComponents'] as List? ?? []).whereType<String>().toList();
-    final wrong = components.where((c) => c['matches'] != true).toList();
-    if (wrong.isEmpty && others.isEmpty) return const ['AI thấy đủ linh kiện trong ảnh'];
-    return [
-      for (final c in wrong)
-        c['trackingType'] == 'CONSUMABLE'
-            ? 'AI không thấy ${c['componentName']}'
-            : '${c['componentName']}: cần ${c['expected']}, AI thấy ${c['seen']}',
-      if (others.isNotEmpty) 'Không có trong đơn: ${others.join(', ')}',
-    ];
+    return null;
   }
 
   String get takenByName => json['takenByName'] as String;

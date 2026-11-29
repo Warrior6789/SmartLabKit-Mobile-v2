@@ -345,12 +345,7 @@ class PhotoResultCard extends StatelessWidget {
             title: photo.photoType == 'Issue' ? 'Ảnh giao linh kiện' : 'Ảnh nhận trả',
             trailing: photo.aiResult == null ? null : StatusBadge(photo.aiResult!),
           ),
-          // What the AI read can take several lines: the card, then each component that does not match.
-          if (photo.aiSummary != null)
-            Padding(
-              padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
-              child: Text(photo.aiSummary!, style: AppText.footnote()),
-            ),
+          if (photo.aiDetail != null) _AiCheck(photo.aiDetail!, photo.aiResult),
           if (onRetake != null) ...[
             const Divider(indent: 16, height: 0.5),
             CupertinoButton(
@@ -358,6 +353,123 @@ class PhotoResultCard extends StatelessWidget {
               child: Text('Chụp lại', style: AppText.body(color: AppColors.primary)),
             ),
           ],
+        ],
+      ),
+    );
+  }
+}
+
+/// What the AI read in a handover photo: the student card, then each component of the request with what it saw.
+/// Only a hint for the staff: it never blocks the hand-over.
+class _AiCheck extends StatelessWidget {
+  const _AiCheck(this.detail, this.aiResult);
+
+  final Json detail;
+  final String? aiResult;
+
+  @override
+  Widget build(BuildContext context) {
+    if (detail['aiAvailable'] != true) {
+      return const _AiLine(
+        icon: CupertinoIcons.exclamationmark_triangle_fill,
+        color: AppColors.warning,
+        title: 'AI chưa đọc được ảnh',
+        subtitle: 'Hãy tự đối chiếu thẻ và linh kiện',
+      );
+    }
+
+    final read = [detail['fullName'], detail['studentCode']].whereType<String>().where((v) => v.isNotEmpty).join(' · ');
+    final expected = detail['expectedStudentCode'] as String?;
+    final cardOk = aiResult == 'Match';
+    String cardText;
+    if (detail['isStudentCard'] != true) {
+      cardText = 'Không thấy thẻ sinh viên trong ảnh';
+    } else if (read.isEmpty) {
+      cardText = 'Không đọc được tên và MSSV';
+    } else {
+      cardText = read;
+    }
+    if (!cardOk && expected != null && expected.isNotEmpty) cardText = '$cardText\nMSSV của đơn: $expected';
+
+    final components = (detail['components'] as List? ?? []).whereType<Json>().toList();
+    final others = (detail['otherComponents'] as List? ?? []).whereType<String>().toList();
+    final matched = components.where((c) => c['matches'] == true).length;
+
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          _AiLine(
+            icon: cardOk ? CupertinoIcons.checkmark_circle_fill : CupertinoIcons.xmark_circle_fill,
+            color: cardOk ? AppColors.success : AppColors.danger,
+            title: 'Thẻ sinh viên',
+            subtitle: cardText,
+          ),
+          if (components.isNotEmpty) ...[
+            const SizedBox(height: 10),
+            Text('Linh kiện AI thấy: $matched/${components.length} món khớp',
+                style: AppText.footnote(weight: FontWeight.w600)),
+            const SizedBox(height: 4),
+            for (final c in components) _componentLine(c),
+          ],
+          if (others.isNotEmpty)
+            _AiLine(
+              icon: CupertinoIcons.info_circle_fill,
+              color: AppColors.neutral,
+              title: 'Ngoài đơn',
+              subtitle: others.join(', '),
+            ),
+        ],
+      ),
+    );
+  }
+
+  Widget _componentLine(Json c) {
+    final ok = c['matches'] == true;
+    String trailing;
+    if (c['trackingType'] == 'CONSUMABLE') {
+      trailing = ok ? 'Có' : 'Không thấy';
+    } else {
+      trailing = '${c['seen']}/${c['expected']}';
+    }
+    return _AiLine(
+      icon: ok ? CupertinoIcons.checkmark_circle_fill : CupertinoIcons.exclamationmark_circle_fill,
+      color: ok ? AppColors.success : AppColors.warning,
+      title: c['componentName'] as String? ?? '',
+      trailing: trailing,
+    );
+  }
+}
+
+class _AiLine extends StatelessWidget {
+  const _AiLine({required this.icon, required this.color, required this.title, this.subtitle, this.trailing});
+
+  final IconData icon;
+  final Color color;
+  final String title;
+  final String? subtitle;
+  final String? trailing;
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 4),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Padding(padding: const EdgeInsets.only(top: 1), child: Icon(icon, color: color, size: 18)),
+          const SizedBox(width: 8),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(title, style: AppText.subhead(color: AppColors.label)),
+                if (subtitle != null) Text(subtitle!, style: AppText.footnote()),
+              ],
+            ),
+          ),
+          if (trailing != null) Text(trailing!, style: AppText.subhead(color: color)),
         ],
       ),
     );
