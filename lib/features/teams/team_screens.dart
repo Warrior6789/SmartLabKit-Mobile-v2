@@ -829,7 +829,7 @@ class TeamDetailScreen extends ConsumerWidget {
                           ? () => _memberActions(context, ref, m)
                           : null,
                     ),
-                  if (iAmLeader)
+                  if (iAmLeader && !team.isFull)
                     InkWell(
                       onTap: () => _invite(context, ref, team),
                       child: Padding(
@@ -845,6 +845,8 @@ class TeamDetailScreen extends ConsumerWidget {
                     ),
                 ],
               ),
+              if (iAmLeader && team.isFull)
+                SectionFooter('Nhóm đã đủ ${team.maxTeamSize ?? accepted.length} thành viên (tính cả lời mời đang chờ), không mời thêm được.'),
               if (iAmLeader && team.pendingLeaderFullName != null)
                 SectionFooter('Đang chờ ${team.pendingLeaderFullName} xác nhận làm trưởng nhóm.')
               else if (iAmLeader && accepted.length > 1)

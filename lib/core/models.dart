@@ -49,6 +49,10 @@ class Team {
   String? get pendingLeaderId => json['pendingLeaderId'] as String?;
   String? get pendingLeaderFullName => json['pendingLeaderFullName'] as String?;
   bool get isReadyForProject => json['isReadyForProject'] as bool;
+
+  /// Accepted members plus pending invitations reached the class team size: the leader cannot invite anyone else.
+  bool get isFull => json['isFull'] as bool? ?? false;
+  int? get maxTeamSize => json['maxTeamSize'] as int?;
   List<TeamMember> get members => parseList(json['members'], TeamMember.new);
 
   TeamMember? memberByCode(String? studentCode) {
