@@ -82,22 +82,12 @@ class ProjectDetailScreen extends ConsumerWidget {
   }
 
   Future<void> _approveProject(BuildContext context, WidgetRef ref, Project p, {required bool extra}) async {
-    final comment = await askText(
-      context,
-      title: extra ? 'Duyệt đơn mượn thêm' : 'Duyệt đề tài',
-      label: 'Nhận xét (không bắt buộc)',
-      required: false,
-      confirm: 'Duyệt',
+    final done = await Navigator.of(context).push<bool>(
+      MaterialPageRoute(fullscreenDialog: true, builder: (_) => ApproveProjectScreen(project: p, extra: extra)),
     );
-    if (comment == null || !context.mounted) return;
-    await _post(
-      context,
-      ref,
-      '/api/projects/$id/approve',
-      extra ? 'Đã duyệt đơn mượn thêm' : 'Đã duyệt đơn mượn',
-      body: {'comment': comment.isEmpty ? null : comment},
-      leave: true,
-    );
+    if (done != true || !context.mounted) return;
+    _refresh(ref);
+    closePage(context);
   }
 
   Future<void> _rejectProject(BuildContext context, WidgetRef ref, Project p, {required bool extra}) async {
@@ -713,8 +703,8 @@ class _Deliverables extends ConsumerWidget {
         fileRow('Báo cáo (PDF, bắt buộc)', 'report', project.reportUrl),
         fileRow('Mã nguồn (ZIP)', 'source-code', project.sourceCodeUrl),
         linkRow('Kho GitHub', 'githubUrl', project.githubUrl),
-        linkRow('Link slide', 'slideUrl', project.slideUrl),
-        linkRow('Link video demo', 'demoVideoUrl', project.demoVideoUrl),
+        linkRow('Đường dẫn slide', 'slideUrl', project.slideUrl),
+        linkRow('Đường dẫn video giới thiệu', 'demoVideoUrl', project.demoVideoUrl),
       ],
     );
   }
@@ -1934,7 +1924,7 @@ class _LecturerPanel extends ConsumerWidget {
           GroupedRow(leading: SettingsIcon(icon, color), title: title, subtitle: text),
         ]),
         SectionCaption(
-          'Nhóm ${p.teamName ?? ''}'.trim(),
+          p.teamName ?? 'Nhóm',
           trailing: p.teamId == null
               ? null
               : CupertinoButton(
@@ -1971,6 +1961,237 @@ class _LecturerPanel extends ConsumerWidget {
           ValueRow('Linh kiện đang mượn', onLoan == 0 ? 'Không có' : '$onLoan đơn'),
         ]),
       ],
+    );
+  }
+}
+
+/// One component of the request being approved: what the team asked for.
+class _ApproveLine {
+  _ApproveLine(this.componentId, this.name, this.unit, this.requested);
+
+  final String componentId;
+  final String name;
+  final String unit;
+  final int requested;
+}
+
+/// Lecturer approves a proposal or a supplementary borrow request, and may lower quantities (never raise them).
+/// A lowered quantity needs a comment so the team knows why; 0 drops the component.
+class ApproveProjectScreen extends ConsumerStatefulWidget {
+  const ApproveProjectScreen({super.key, required this.project, required this.extra});
+
+  final Project project;
+
+  /// True for a supplementary borrow request of an approved project.
+  final bool extra;
+
+  @override
+  ConsumerState<ApproveProjectScreen> createState() => _ApproveProjectScreenState();
+}
+
+class _ApproveProjectScreenState extends ConsumerState<ApproveProjectScreen> {
+  final _comment = TextEditingController();
+  final Map<String, int> _approved = {};
+  List<_ApproveLine>? _lines;
+  String? _loadError;
+  String? _error;
+  bool _sending = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _loadLines();
+  }
+
+  @override
+  void dispose() {
+    _comment.dispose();
+    super.dispose();
+  }
+
+  /// A proposal shows its component list; a supplementary request shows the items of its pending borrow request.
+  Future<void> _loadLines() async {
+    final p = widget.project;
+    final pending = p.borrowRequests.where((b) => b.status == 'Pending').firstOrNull;
+    final byComponent = <String, _ApproveLine>{};
+    void add(String id, String name, String unit, int quantity) {
+      final current = byComponent[id];
+      if (current == null) {
+        byComponent[id] = _ApproveLine(id, name, unit, quantity);
+      } else {
+        byComponent[id] = _ApproveLine(id, name, unit, current.requested + quantity);
+      }
+    }
+
+    try {
+      if (pending != null) {
+        final request = await ref.read(borrowDetailProvider(pending.id).future);
+        for (final i in request.items) {
+          add(i.componentId, i.componentName, i.unit, i.quantity);
+        }
+      } else if (!widget.extra) {
+        for (final c in p.components) {
+          add(c.componentId, c.componentName, c.unit, c.quantity);
+        }
+      }
+      if (mounted) setState(() => _lines = byComponent.values.toList());
+    } on ApiException catch (e) {
+      if (mounted) setState(() => _loadError = e.message);
+    }
+  }
+
+  int _quantityOf(_ApproveLine line) => _approved[line.componentId] ?? line.requested;
+
+  bool get _lowered => (_lines ?? const <_ApproveLine>[]).any((l) => _quantityOf(l) < l.requested);
+
+  void _change(_ApproveLine line, int delta) {
+    final next = _quantityOf(line) + delta;
+    if (next < 0 || next > line.requested) return;
+    setState(() {
+      _approved[line.componentId] = next;
+      _error = null;
+    });
+  }
+
+  Future<void> _approve() async {
+    final lines = _lines ?? const <_ApproveLine>[];
+    final total = lines.fold<int>(0, (sum, l) => sum + _quantityOf(l));
+    if (lines.isNotEmpty && total == 0) {
+      setState(() => _error = 'Tổng số lượng duyệt phải lớn hơn 0. Nếu không duyệt linh kiện nào, hãy chọn Từ chối.');
+      return;
+    }
+    final comment = _comment.text.trim();
+    if (_lowered && comment.isEmpty) {
+      setState(() => _error = 'Đã giảm số lượng thì phải ghi lý do cho nhóm ở ô nhận xét.');
+      return;
+    }
+    final adjustments = [
+      for (final l in lines)
+        if (_quantityOf(l) < l.requested) {'componentId': l.componentId, 'quantity': _quantityOf(l)},
+    ];
+    setState(() {
+      _sending = true;
+      _error = null;
+    });
+    String success = 'Đã duyệt đơn mượn';
+    if (widget.extra) success = 'Đã duyệt đơn mượn thêm';
+    final ok = await runAction(context, () async {
+      await ref.read(apiProvider).post(
+        '/api/projects/${widget.project.id}/approve',
+        body: {'comment': comment.isEmpty ? null : comment, 'adjustments': adjustments},
+      );
+    }, success: success);
+    if (!mounted) return;
+    setState(() => _sending = false);
+    if (ok) {
+      HapticFeedback.mediumImpact();
+      closePage(context, true);
+    }
+  }
+
+  Widget _stepButton(IconData icon, VoidCallback? onPressed) => CupertinoButton(
+        padding: const EdgeInsets.all(6),
+        minimumSize: Size.zero,
+        onPressed: onPressed,
+        child: Icon(icon, size: 26, color: onPressed == null ? const Color(0xFFC4C4C7) : AppColors.primary),
+      );
+
+  @override
+  Widget build(BuildContext context) {
+    final p = widget.project;
+    final lines = _lines;
+    String title = 'Duyệt đề tài';
+    if (widget.extra) title = 'Duyệt đơn mượn thêm';
+    final canSend = lines != null && !_sending;
+
+    return Scaffold(
+      appBar: AppBar(
+        automaticallyImplyLeading: false,
+        leadingWidth: 84,
+        leading: CupertinoButton(
+          padding: const EdgeInsets.only(left: 16),
+          onPressed: () => closePage(context),
+          child: Align(
+            alignment: Alignment.centerLeft,
+            child: Text('Hủy', style: AppText.body(color: AppColors.primary)),
+          ),
+        ),
+        title: Text(title),
+        actions: [
+          CupertinoButton(
+            padding: const EdgeInsets.only(left: 8, right: 16),
+            onPressed: canSend ? _approve : null,
+            child: _sending
+                ? const CupertinoActivityIndicator()
+                : Text(
+                    'Duyệt',
+                    style: AppText.headline(color: canSend ? AppColors.primary : const Color(0xFFC4C4C7)),
+                  ),
+          ),
+        ],
+      ),
+      body: ListView(
+        padding: const EdgeInsets.fromLTRB(16, 8, 16, 40),
+        keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
+        children: [
+          Text(p.title, maxLines: 2, overflow: TextOverflow.ellipsis, style: AppText.headline()),
+          Text([p.teamName, p.classCode].whereType<String>().join(' · '), style: AppText.footnote()),
+          if (_loadError != null) ...[
+            const SizedBox(height: 16),
+            Text(_loadError!, style: AppText.body(color: AppColors.danger)),
+          ] else if (lines == null) ...[
+            const SizedBox(height: 40),
+            const Center(child: CupertinoActivityIndicator()),
+          ] else if (lines.isNotEmpty) ...[
+            const SectionCaption('Số lượng duyệt'),
+            GroupedSection(
+              children: [
+                for (final l in lines)
+                  GroupedRow(
+                    title: l.name,
+                    subtitle: _quantityOf(l) < l.requested
+                        ? 'Xin ${l.requested} ${l.unit} · duyệt ${_quantityOf(l)}'
+                        : 'Xin ${l.requested} ${l.unit}',
+                    chevron: false,
+                    trailing: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        _stepButton(
+                          CupertinoIcons.minus_circle,
+                          _quantityOf(l) > 0 ? () => _change(l, -1) : null,
+                        ),
+                        SizedBox(
+                          width: 32,
+                          child: Text('${_quantityOf(l)}', textAlign: TextAlign.center, style: AppText.headline()),
+                        ),
+                        _stepButton(
+                          CupertinoIcons.plus_circle,
+                          _quantityOf(l) < l.requested ? () => _change(l, 1) : null,
+                        ),
+                      ],
+                    ),
+                  ),
+              ],
+            ),
+            const SectionFooter('Chỉ giảm được, không tăng. Giảm về 0 là bỏ linh kiện đó khỏi đơn.'),
+          ],
+          SectionCaption(_lowered ? 'Nhận xét (bắt buộc khi giảm số lượng)' : 'Nhận xét (không bắt buộc)'),
+          CupertinoTextField(
+            controller: _comment,
+            placeholder: 'Ghi chú cho nhóm',
+            minLines: 2,
+            maxLines: 5,
+            padding: const EdgeInsets.all(12),
+            onChanged: (_) {
+              if (_error != null) setState(() => _error = null);
+            },
+          ),
+          if (_error != null) ...[
+            const SizedBox(height: 10),
+            Text(_error!, style: AppText.footnote(color: AppColors.danger)),
+          ],
+        ],
+      ),
     );
   }
 }

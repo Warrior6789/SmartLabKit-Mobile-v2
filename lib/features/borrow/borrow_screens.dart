@@ -168,7 +168,7 @@ class BorrowCard extends StatelessWidget {
         leading: SettingsIcon(_statusIcon(r), _statusColor(r)),
         title: showRequester ? r.requesterName : (r.projectTitle ?? '#${r.requestCode}'),
         subtitle:
-            '#${r.requestCode} · ${r.itemCount} món · Hạn ${formatDate(r.dueDate)}',
+            '#${r.requestCode} · ${r.itemCount} linh kiện · Hạn ${formatDate(r.dueDate)}',
         trailing: r.isSupplementary
             ? Column(
                 mainAxisSize: MainAxisSize.min,
@@ -307,7 +307,7 @@ class BorrowDetailScreen extends ConsumerWidget {
                   if (r.rejectReason != null) ValueRow('Lý do', r.rejectReason!),
                 ],
               ),
-              SectionCaption('Danh sách món', trailing: Text('${r.items.length}', style: AppText.footnote())),
+              SectionCaption('Danh sách linh kiện', trailing: Text('${r.items.length}', style: AppText.footnote())),
               GroupedSection(
                 children: [
                   for (final item in r.items)
@@ -335,7 +335,7 @@ class BorrowDetailScreen extends ConsumerWidget {
                     for (final s in r.returnSlips)
                       GroupedRow(
                         title: s['slipCode'] as String,
-                        subtitle: '${s['itemCount']} món',
+                        subtitle: '${s['itemCount']} linh kiện',
                         trailing: statusText(slipStatusText(s['status'] as String, parseDate(s['appointmentDate']))),
                         onTap: () async {
                           await context.push('/return-slips/${s['returnSlipId']}');

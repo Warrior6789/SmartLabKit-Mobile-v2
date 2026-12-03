@@ -121,7 +121,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                       textInputAction: TextInputAction.next,
                       autocorrect: false,
                       decoration: const InputDecoration(hintText: 'Email hoặc tên đăng nhập'),
-                      validator: (v) => (v == null || v.trim().isEmpty) ? 'Nhập email hoặc username' : null,
+                      validator: (v) => (v == null || v.trim().isEmpty) ? 'Nhập email hoặc tên đăng nhập' : null,
                     ),
                     const SizedBox(height: 12),
                     TextFormField(

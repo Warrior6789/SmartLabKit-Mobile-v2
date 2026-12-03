@@ -486,7 +486,7 @@ class _CountSheetState extends ConsumerState<_CountSheet> {
     final found = !_missing.contains(id);
     return GroupedRow(
       title: '${unit['componentName']}',
-      subtitle: [unit['itemCode'] as String, if (unit['serialNumber'] != null) 'Serial ${unit['serialNumber']}'].join(' · '),
+      subtitle: [unit['itemCode'] as String, if (unit['serialNumber'] != null) 'Số sê-ri ${unit['serialNumber']}'].join(' · '),
       chevron: false,
       trailing: CupertinoSwitch(
         value: found,

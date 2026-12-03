@@ -240,7 +240,7 @@ class _UnitPickerState extends ConsumerState<_UnitPicker> {
                               ),
                               title: u['itemCode'] as String,
                               subtitle: [
-                                if (u['serialNumber'] != null) 'Serial ${u['serialNumber']}',
+                                if (u['serialNumber'] != null) 'Số sê-ri ${u['serialNumber']}',
                                 'Tủ ${u['cabinetCode']}',
                                 if (u['hardwareVersion'] != null) 'v${u['hardwareVersion']}',
                               ].join(' · '),

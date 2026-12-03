@@ -54,7 +54,7 @@ class ClassUsageChart extends StatelessWidget {
                     final c = shown[group.x];
                     String text;
                     if (rodIndex == 0) {
-                      text = '${c['classCode']}\n${c['issuedQuantity']} món đã mượn';
+                      text = '${c['classCode']}\n${c['issuedQuantity']} linh kiện đã mượn';
                     } else {
                       text = '${c['classCode']}\n${c['damagedUnits']} hỏng · ${c['lostUnits']} mất';
                     }

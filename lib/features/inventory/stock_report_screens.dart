@@ -135,6 +135,13 @@ class StockSummaryScreen extends ConsumerStatefulWidget {
 class _StockSummaryScreenState extends ConsumerState<StockSummaryScreen> {
   String _search = '';
   late String _filter = widget.lowOnly ? 'Low stock' : 'All';
+  final _searchController = TextEditingController();
+
+  @override
+  void dispose() {
+    _searchController.dispose();
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -146,10 +153,14 @@ class _StockSummaryScreenState extends ConsumerState<StockSummaryScreen> {
           Padding(
             padding: const EdgeInsets.fromLTRB(16, 4, 16, 0),
             child: CupertinoSearchTextField(
+              controller: _searchController,
               placeholder: 'Tìm theo mã hoặc tên',
               style: AppText.body(),
               onSubmitted: (v) => setState(() => _search = v.trim()),
-              onSuffixTap: () => setState(() => _search = ''),
+              onSuffixTap: () {
+                _searchController.clear();
+                setState(() => _search = '');
+              },
             ),
           ),
           FilterBar(

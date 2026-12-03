@@ -560,24 +560,36 @@ class _TeamSteps extends ConsumerWidget {
     final live = (p?.borrowRequests ?? const <BorrowSummary>[])
         .where((b) => b.status != 'Cancelled' && b.status != 'Rejected')
         .toList();
-    final received = live.any((b) => b.status == 'Borrowing' || b.status == 'Overdue' || b.status == 'Returned');
+    const receivedStatuses = {'Borrowing', 'Overdue', 'Returned'};
+    const labAcceptedStatuses = {'Ready', 'Borrowing', 'Overdue', 'Returned'};
+    final someLabAccepted = live.any((b) => labAcceptedStatuses.contains(b.status));
+    final allLabAccepted = live.isNotEmpty && live.every((b) => labAcceptedStatuses.contains(b.status));
+    final received = live.any((b) => receivedStatuses.contains(b.status));
     final approved = status == 'Approved';
 
     var projectHint = 'Trưởng nhóm tạo đề tài và chọn linh kiện.';
     if (status == 'Draft') projectHint = 'Đề tài đang nháp, trưởng nhóm gửi duyệt khi xong.';
     if (status == 'Rejected') projectHint = 'Giảng viên trả lại đề tài, sửa rồi gửi duyệt lại.';
-    var borrowHint = 'Chờ lab chuẩn bị đồ và hẹn ngày nhận.';
-    if (live.any((b) => b.status == 'Ready')) borrowHint = 'Lab đã hẹn ngày, mang thẻ sinh viên đến nhận đồ.';
-    var finalHint = 'Nộp báo cáo PDF khi làm xong.';
+    final labAcceptHint = someLabAccepted
+        ? 'Một số lab đã hẹn ngày, đang chờ các lab còn lại xác nhận.'
+        : 'Chờ nhân viên lab kiểm tra kho và hẹn ngày nhận linh kiện.';
+    const borrowHint = 'Lab đã hẹn ngày, mang thẻ sinh viên đến nhận linh kiện.';
+    var finalHint = 'Nộp đường dẫn GitHub, slide, video giới thiệu và báo cáo khi làm xong.';
     if (finalStatus == 'Pending') finalHint = 'Đã nộp, chờ giảng viên xác nhận.';
     if (finalStatus == 'Returned') finalHint = 'Giảng viên trả lại bài nộp, sửa rồi nộp lại.';
 
     final steps = [
-      ('Lập nhóm', !choosingOpen || p != null, 'Nhóm vẫn đổi thành viên được tới hết hạn chọn nhóm.'),
-      ('Đăng ký đề tài', status == 'Submitted' || approved, projectHint),
-      ('Giảng viên duyệt', approved, 'Đề tài đang chờ giảng viên duyệt.'),
-      ('Nhận linh kiện', approved && (received || live.isEmpty), borrowHint),
-      ('Nộp bài cuối', finalStatus == 'Accepted', finalHint),
+      ('Lập nhóm', !choosingOpen || p != null, 'Nhóm vẫn đổi thành viên được tới hết hạn chọn nhóm.', ''),
+      ('Đăng ký đề tài', status == 'Submitted' || approved, projectHint, ''),
+      ('GV duyệt đề tài', approved, 'Đề tài đang chờ giảng viên duyệt.', ''),
+      ('Lab duyệt đơn', approved && (allLabAccepted || live.isEmpty), labAcceptHint, ''),
+      (
+        'Nhận linh kiện',
+        approved && (received || live.isEmpty),
+        borrowHint,
+        approved && live.isEmpty ? 'Không mượn kho' : '',
+      ),
+      ('Nộp bài cuối', finalStatus == 'Accepted', finalHint, ''),
     ];
     final current = steps.indexWhere((s) => !s.$2);
 
@@ -628,6 +640,8 @@ class _TeamSteps extends ConsumerWidget {
                               style: AppText.body(color: steps[i].$2 ? AppColors.textMuted : AppColors.label)
                                   .copyWith(fontWeight: i == current ? FontWeight.w600 : FontWeight.w400),
                             ),
+                            if (steps[i].$2 && steps[i].$4.isNotEmpty)
+                              Text(steps[i].$4, style: AppText.footnote(color: AppColors.textMuted)),
                             if (i == current) Text(steps[i].$3, style: AppText.footnote(color: AppColors.primary)),
                           ],
                         ),

@@ -53,6 +53,13 @@ class ReceiptsScreen extends ConsumerStatefulWidget {
 class _ReceiptsScreenState extends ConsumerState<ReceiptsScreen> {
   String _filter = 'All';
   String _search = '';
+  final _searchController = TextEditingController();
+
+  @override
+  void dispose() {
+    _searchController.dispose();
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -67,10 +74,14 @@ class _ReceiptsScreenState extends ConsumerState<ReceiptsScreen> {
               child: Row(children: [
                 Expanded(
                   child: CupertinoSearchTextField(
+                    controller: _searchController,
                     placeholder: 'Mã, nhà cung cấp hoặc hóa đơn',
                     style: AppText.body(),
                     onSubmitted: (v) => setState(() => _search = v.trim()),
-                    onSuffixTap: () => setState(() => _search = ''),
+                    onSuffixTap: () {
+                      _searchController.clear();
+                      setState(() => _search = '');
+                    },
                   ),
                 ),
                 IconButton(
@@ -479,7 +490,7 @@ class _ReceiptFormScreenState extends ConsumerState<ReceiptFormScreen> {
           if (_editing)
             const SectionFooter('Không sửa được mặt hàng. Hãy hủy phiếu và tạo phiếu mới.')
           else ...[
-            SectionCaption(_lines.isEmpty ? 'Danh sách món' : 'Mặt hàng · ${formatMoney(total)}'),
+            SectionCaption(_lines.isEmpty ? 'Danh sách linh kiện' : 'Mặt hàng · ${formatMoney(total)}'),
             GroupedSection(
               dividerIndent: 16,
               children: [

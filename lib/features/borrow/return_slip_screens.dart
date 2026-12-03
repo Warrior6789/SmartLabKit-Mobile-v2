@@ -443,14 +443,25 @@ class LabReturnSlipsScreen extends StatelessWidget {
 
 /// The slip sections, also shown inside the staff queue under the "Phiếu trả" filter.
 class LabReturnSlipsList extends ConsumerWidget {
-  const LabReturnSlipsList({super.key});
+  const LabReturnSlipsList({super.key, this.search = ''});
+
+  /// Keyword from the queue's search box: slip code, request code, student name or code, project title.
+  final String search;
+
+  bool _matches(ReturnSlip s) {
+    final keyword = search.trim().toLowerCase();
+    if (keyword.isEmpty) return true;
+    final fields = [s.code, s.requestCode, s.requesterName, s.studentCode, s.projectTitle];
+    return fields.any((f) => f != null && f.toLowerCase().contains(keyword));
+  }
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     return AsyncBody<List<ReturnSlip>>(
         value: ref.watch(labReturnSlipsProvider),
         onRefresh: () async => ref.invalidate(labReturnSlipsProvider),
-        builder: (all) {
+        builder: (loaded) {
+          final all = loaded.where(_matches).toList();
           final approved = all.where((s) => s.status == 'Approved').toList()
             ..sort((a, b) => a.appointment!.compareTo(b.appointment!));
           final sections = <String, List<ReturnSlip>>{
@@ -462,9 +473,12 @@ class LabReturnSlipsList extends ConsumerWidget {
           return ListView(
             padding: const EdgeInsets.fromLTRB(16, 0, 16, 24),
             children: [
-              if (sections.isEmpty) ...const [
-                SizedBox(height: 60),
-                EmptyView('Không có phiếu trả nào cần xử lý', icon: CupertinoIcons.tray),
+              if (sections.isEmpty) ...[
+                const SizedBox(height: 60),
+                EmptyView(
+                  search.trim().isEmpty ? 'Không có phiếu trả nào cần xử lý' : 'Không có phiếu trả khớp "${search.trim()}"',
+                  icon: CupertinoIcons.tray,
+                ),
               ],
               for (final MapEntry(:key, :value) in sections.entries) ...[
                 SectionCaption(key),
@@ -473,7 +487,7 @@ class LabReturnSlipsList extends ConsumerWidget {
                     for (final s in value)
                       GroupedRow(
                         title: s.requesterName,
-                        subtitle: '${s.code} · ${s.itemCount} món',
+                        subtitle: '${s.code} · ${s.itemCount} linh kiện',
                         trailing: statusText(slipStatusText(s.status, s.appointment)),
                         onTap: () async {
                           await context.push('/return-slips/${s.id}');

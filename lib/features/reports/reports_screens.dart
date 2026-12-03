@@ -115,14 +115,14 @@ class _ReportsScreenState extends ConsumerState<ReportsScreen> {
                     Expanded(child: _Stat('Đơn mượn', total, CupertinoIcons.doc_text_fill, AppColors.primary)),
                     const SizedBox(width: 12),
                     Expanded(
-                      child: _Stat('Món đã cho mượn', classes.hasValue ? sum('issuedQuantity') : null,
+                      child: _Stat('Thiết bị giao trong kỳ', classes.hasValue ? sum('issuedQuantity') : null,
                           CupertinoIcons.cube_box_fill, AppColors.indigo),
                     ),
                   ]),
                   const SizedBox(height: 12),
                   Row(children: [
                     Expanded(
-                      child: _Stat('Sinh viên đang giữ', classes.hasValue ? sum('holdingQuantity') : null,
+                      child: _Stat('Linh kiện đang mượn', classes.hasValue ? sum('holdingQuantity') : null,
                           CupertinoIcons.arrow_right_arrow_left, AppColors.warning),
                     ),
                     const SizedBox(width: 12),
@@ -158,7 +158,7 @@ class _ReportsScreenState extends ConsumerState<ReportsScreen> {
                           title: c['classCode'] as String,
                           subtitle: [
                             '${c['requestCount']} đơn',
-                            '${c['issuedQuantity']} món đã mượn',
+                            '${c['issuedQuantity']} linh kiện đã mượn',
                             '${c['holdingQuantity']} đang giữ',
                           ].join(' · '),
                           trailing: ClassUsageChart.brokenOf(c) > 0

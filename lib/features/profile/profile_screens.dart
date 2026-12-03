@@ -385,6 +385,7 @@ class _EditProfileScreenState extends ConsumerState<EditProfileScreen> {
       ),
       body: Form(
         key: _formKey,
+        autovalidateMode: AutovalidateMode.onUserInteraction,
         child: ListView(
           padding: const EdgeInsets.fromLTRB(16, 12, 16, 32),
           keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
@@ -426,7 +427,7 @@ class _EditProfileScreenState extends ConsumerState<EditProfileScreen> {
                   validator: (v) {
                     final value = (v ?? '').trim();
                     if (value.isEmpty) return null;
-                    return RegExp(r'^\+?[0-9]{8,14}$').hasMatch(value) ? null : '8–14 chữ số, có thể có dấu +';
+                    return RegExp(r'^\+?[0-9]{8,14}$').hasMatch(value) ? null : 'Số điện thoại chỉ gồm 8–14 chữ số, có thể có dấu + ở đầu';
                   },
                 ),
               ],
@@ -512,6 +513,7 @@ class _ChangePasswordScreenState extends ConsumerState<ChangePasswordScreen> {
       ),
       body: Form(
         key: _formKey,
+        autovalidateMode: AutovalidateMode.onUserInteraction,
         child: ListView(
           padding: const EdgeInsets.fromLTRB(16, 12, 16, 32),
           keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,

@@ -868,63 +868,112 @@ Future<String?> askText(
   String confirm = 'Xác nhận',
 }) {
   final controller = TextEditingController();
+  // Shown under the field when a required text is left empty, so the button never looks stuck.
+  String? error;
   return showCupertinoDialog<String>(
     context: context,
-    builder: (context) => CupertinoAlertDialog(
-      title: Text(title),
-      content: Padding(
-        padding: const EdgeInsets.only(top: 12),
-        child: CupertinoTextField(
-          controller: controller,
-          autofocus: true,
-          placeholder: label,
-          minLines: 2,
-          maxLines: 4,
+    builder: (context) => StatefulBuilder(
+      builder: (context, setState) => CupertinoAlertDialog(
+        title: Text(title),
+        content: Padding(
+          padding: const EdgeInsets.only(top: 12),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              CupertinoTextField(
+                controller: controller,
+                autofocus: true,
+                placeholder: label,
+                minLines: 2,
+                maxLines: 4,
+                onChanged: (_) {
+                  if (error != null) setState(() => error = null);
+                },
+              ),
+              if (error != null)
+                Padding(
+                  padding: const EdgeInsets.only(top: 6),
+                  child: Text(error!, style: AppText.footnote(color: AppColors.danger)),
+                ),
+            ],
+          ),
         ),
+        actions: [
+          CupertinoDialogAction(onPressed: () => Navigator.pop(context), child: const Text('Huỷ')),
+          CupertinoDialogAction(
+            isDefaultAction: true,
+            onPressed: () {
+              final text = controller.text.trim();
+              if (required && text.isEmpty) {
+                setState(() => error = 'Vui lòng nhập ${label.toLowerCase()}');
+                return;
+              }
+              Navigator.pop(context, text);
+            },
+            child: Text(confirm),
+          ),
+        ],
       ),
-      actions: [
-        CupertinoDialogAction(onPressed: () => Navigator.pop(context), child: const Text('Huỷ')),
-        CupertinoDialogAction(
-          isDefaultAction: true,
-          onPressed: () {
-            final text = controller.text.trim();
-            if (required && text.isEmpty) return;
-            Navigator.pop(context, text);
-          },
-          child: Text(confirm),
-        ),
-      ],
     ),
   );
 }
 
-/// Draft → Submitted → Approved → Final, as dots joined by lines. [step] = number of completed steps.
+/// 6 bước đồng bộ với Web: Lập nhóm → Đăng ký đề tài → GV duyệt đề tài → Lab duyệt đơn → Nhận linh kiện → Nộp bài cuối.
 class ProjectStepTrack extends StatelessWidget {
   const ProjectStepTrack({super.key, required this.step, this.failedStep});
 
-  /// Where [p] stands: completed steps, plus the step that was sent back (rejected / final returned).
+  /// Where [p] stands: completed steps (0..6), plus the step that was sent back (rejected / final returned).
   factory ProjectStepTrack.of(Project p) {
-    final step = switch (p.status) {
-      'Draft' => 0,
-      'Submitted' || 'Rejected' => 1,
-      'Approved' => p.finalStatus == 'Accepted' ? 4 : 3,
-      _ => 0,
-    };
-    final failed = p.status == 'Rejected' ? 1 : (p.finalStatus == 'Returned' ? 3 : null);
+    final live = p.borrowRequests
+        .where((b) => b.status != 'Cancelled' && b.status != 'Rejected')
+        .toList();
+    const receivedStatuses = {'Borrowing', 'Overdue', 'Returned'};
+    const labAcceptedStatuses = {'Ready', 'Borrowing', 'Overdue', 'Returned'};
+    final allLabAccepted = live.isEmpty || live.every((b) => labAcceptedStatuses.contains(b.status));
+    final received = live.isEmpty || live.any((b) => receivedStatuses.contains(b.status));
+
+    final int step;
+    if (p.status == 'Approved') {
+      if (!allLabAccepted) {
+        step = 3;
+      } else if (!received) {
+        step = 4;
+      } else if (p.finalStatus == 'Accepted') {
+        step = 6;
+      } else {
+        step = 5;
+      }
+    } else if (p.status == 'Submitted') {
+      step = 2;
+    } else {
+      // Đã có đề tài nên bước 0 (Lập nhóm) đã xong; đang ở bước 1 (Đăng ký đề tài).
+      step = 1;
+    }
+
+    final failed = p.status == 'Rejected' ? 1 : (p.finalStatus == 'Returned' ? 5 : null);
     return ProjectStepTrack(step: step, failedStep: failed);
   }
 
   final int step;
   final int? failedStep;
 
-  static const _labels = ['Draft', 'Submitted', 'Approved', 'Final'];
+  static const _labels = [
+    'Lập nhóm',
+    'Đăng ký đề tài',
+    'GV duyệt đề tài',
+    'Lab duyệt đơn',
+    'Nhận linh kiện',
+    'Nộp bài cuối',
+  ];
 
   @override
   Widget build(BuildContext context) {
     const idle = Color(0xFFD1D1D6);
     Color colorOf(int i) {
       if (i == failedStep) return AppColors.danger;
-      if (i <= step) return AppColors.primary;
+      if (i < step) return AppColors.success;
+      if (i == step) return AppColors.primary;
       return idle;
     }
 
@@ -949,31 +998,45 @@ class ProjectStepTrack extends StatelessWidget {
 
     return Column(
       children: [
-        Row(
-          children: [
-            for (var i = 0; i < _labels.length; i++) ...[
-              if (i > 0)
-                Expanded(child: Container(height: 2, color: i <= step && i != failedStep ? AppColors.primary : idle)),
-              dot(i),
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 14),
+          child: Row(
+            children: [
+              for (var i = 0; i < _labels.length; i++) ...[
+                if (i > 0)
+                  Expanded(
+                    child: Container(
+                      height: 2,
+                      color: i < step && i != failedStep
+                          ? AppColors.success
+                          : i == step && i != failedStep
+                          ? AppColors.primary
+                          : idle,
+                    ),
+                  ),
+                dot(i),
+              ],
             ],
-          ],
+          ),
         ),
-        const SizedBox(height: 5),
+        const SizedBox(height: 6),
         Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             for (var i = 0; i < _labels.length; i++)
               Expanded(
-                child: Text(
-                  viLabel(_labels[i]),
-                  textAlign: i == 0
-                      ? TextAlign.left
-                      : i == _labels.length - 1
-                      ? TextAlign.right
-                      : TextAlign.center,
-                  style: AppText.footnote(
-                    color: i <= step || i == failedStep ? colorOf(i) : AppColors.textMuted,
-                    weight: i == step || i == failedStep ? FontWeight.w600 : FontWeight.w400,
-                  ).copyWith(fontSize: 11),
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 1.5),
+                  child: Text(
+                    _labels[i],
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    textAlign: TextAlign.center,
+                    style: AppText.footnote(
+                      color: i <= step || i == failedStep ? colorOf(i) : AppColors.textMuted,
+                      weight: i == step || i == failedStep ? FontWeight.w600 : FontWeight.w400,
+                    ).copyWith(fontSize: 9.5, height: 1.2),
+                  ),
                 ),
               ),
           ],

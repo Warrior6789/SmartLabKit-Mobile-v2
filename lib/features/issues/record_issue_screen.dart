@@ -125,7 +125,14 @@ class _NewIssueReportScreenState extends ConsumerState<NewIssueReportScreen> {
     final order = loanId == null ? null : await _loadOrder(loanId);
     return () {
       _order = order;
-      if (order != null) _fromLoan = true;
+      if (order != null) {
+        _fromLoan = true;
+        showMessage(
+          context,
+          '${(unit['item'] as Json)['itemCode']} đang được mượn trong đơn #${order.requestCode}, '
+          'nên ghi nhận theo đơn mượn này',
+        );
+      }
       _startUnit(unit);
     };
   }
@@ -337,7 +344,7 @@ class _NewIssueReportScreenState extends ConsumerState<NewIssueReportScreen> {
         Expanded(
           child: CupertinoSearchTextField(
             controller: _code,
-            placeholder: _fromLoan ? 'MSSV, tên, mã đơn, mã thiết bị' : 'Mã thiết bị hoặc số serial',
+            placeholder: _fromLoan ? 'MSSV, tên, mã đơn, mã thiết bị' : 'Mã thiết bị hoặc số sê-ri',
             style: AppText.body(),
             onChanged: (_) => _codeChanged(),
             onSubmitted: (_) => _search(),
@@ -423,7 +430,7 @@ class _NewIssueReportScreenState extends ConsumerState<NewIssueReportScreen> {
                 titleColor: _selectable(i) ? null : AppColors.textMuted,
                 subtitle: [
                   if (i.isConsumable) '${i.quantity} ${i.unit}' else i.itemCode ?? i.componentCode,
-                  if (i.serialNumber != null) 'Serial ${i.serialNumber}',
+                  if (i.serialNumber != null) 'Số sê-ri ${i.serialNumber}',
                 ].join(' · '),
                 trailing: StatusBadge(
                   i.isConsumable && i.status == 'Issued'
@@ -499,7 +506,7 @@ class _NewIssueReportScreenState extends ConsumerState<NewIssueReportScreen> {
           title: item['componentName'] as String? ?? '',
           subtitle: [
             item['itemCode'] as String,
-            if (item['serialNumber'] != null) 'Serial ${item['serialNumber']}',
+            if (item['serialNumber'] != null) 'Số sê-ri ${item['serialNumber']}',
             if (item['roomCode'] != null) '${item['roomCode']}',
             if (item['cabinetCode'] != null) 'Tủ ${item['cabinetCode']}',
           ].join(' · '),

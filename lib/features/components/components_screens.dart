@@ -524,7 +524,10 @@ class ComponentDetailScreen extends ConsumerWidget {
             final lab = '${s['roomCode']} · ${s['roomName']}';
             perLab[lab] = (perLab[lab] ?? 0) + (s['availableQuantity'] as int);
           }
-          final borrowable = c['borrowableQuantity'] as int? ?? perLab.values.fold<int>(0, (sum, n) => sum + n);
+          final inCabinets = perLab.values.fold<int>(0, (sum, n) => sum + n);
+          final borrowable = c['borrowableQuantity'] as int? ?? inCabinets;
+          // Units still in the cabinets but held for approved requests, so "Còn" is lower than the lab total.
+          final reserved = inCabinets - borrowable;
           final description = (c['description'] as String?)?.trim() ?? '';
           final datasheetUrl = c['datasheetUrl'] as String?;
           final datasheetPreview = c['datasheetPreviewUrl'] as String?;
@@ -543,22 +546,16 @@ class ComponentDetailScreen extends ConsumerWidget {
               Text('${c['shortCode'] ?? c['componentCode']} · ${c['categoryName']}', style: AppText.subhead()),
               if (showsLabs) ...[
                 const SizedBox(height: 10),
-                Align(
-                  alignment: Alignment.centerLeft,
-                  child: Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-                    decoration: BoxDecoration(
-                      color: (inStock ? AppColors.success : AppColors.danger).withValues(alpha: 0.14),
-                      borderRadius: BorderRadius.circular(20),
-                    ),
-                    child: Text(
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 6,
+                  children: [
+                    _Badge(
                       inStock ? 'Còn $borrowable' : 'Hết hàng',
-                      style: AppText.footnote(
-                        color: inStock ? AppColors.success : AppColors.danger,
-                        weight: FontWeight.w600,
-                      ),
+                      inStock ? AppColors.success : AppColors.danger,
                     ),
-                  ),
+                    if (reserved > 0) _Badge('Đang giữ chỗ: $reserved (trong tủ: $inCabinets)', AppColors.warning),
+                  ],
                 ),
               ],
               if (description.isNotEmpty) ...[const SizedBox(height: 14), Text(description, style: AppText.body())],
@@ -618,7 +615,7 @@ class ComponentDetailScreen extends ConsumerWidget {
                             ? const SettingsIcon(CupertinoIcons.doc_text_fill, AppColors.primary)
                             : _PdfThumb(datasheetPreview),
                         title: 'Datasheet',
-                        subtitle: canManage ? 'PDF · mở, thay file hoặc xóa' : 'PDF · bấm để mở',
+                        subtitle: canManage ? 'PDF · mở, thay tệp hoặc xóa' : 'PDF · bấm để mở',
                         onTap: () => _datasheetActions(context, ref, datasheetUrl, canManage),
                       )
                     else if (canManage)
@@ -845,6 +842,26 @@ class _TutorialFormScreenState extends ConsumerState<TutorialFormScreen> {
           const SectionFooter('Sinh viên xem hướng dẫn ở trang linh kiện trong danh mục.'),
         ],
       ),
+    );
+  }
+}
+
+/// Small rounded label under the component name.
+class _Badge extends StatelessWidget {
+  const _Badge(this.text, this.color);
+
+  final String text;
+  final Color color;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+      decoration: BoxDecoration(
+        color: color.withValues(alpha: 0.14),
+        borderRadius: BorderRadius.circular(20),
+      ),
+      child: Text(text, style: AppText.footnote(color: color, weight: FontWeight.w600)),
     );
   }
 }

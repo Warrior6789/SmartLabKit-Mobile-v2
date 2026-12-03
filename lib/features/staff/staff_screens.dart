@@ -185,7 +185,9 @@ class _StaffQueueScreenState extends ConsumerState<StaffQueueScreen> {
       }
     }
     final showSlips = _tab == _slipsTab;
-    final t = _queueTabs[showSlips ? 'All' : _tab]!;
+    // A keyword searches every status: the request may sit in another filter than the one shown.
+    final searching = _search.isNotEmpty;
+    final t = _queueTabs[showSlips || searching ? 'All' : _tab]!;
     final query = (status: t.status, overdue: t.overdue, search: _search);
     final value = ref.watch(staffQueueProvider(query));
     // Waiting counts on the filters, so a request in another filter is not missed.
@@ -247,8 +249,16 @@ class _StaffQueueScreenState extends ConsumerState<StaffQueueScreen> {
                 _tab = tabKeys[labels.indexOf(l)];
               }),
             ),
+            if (searching && !showSlips)
+              Padding(
+                padding: const EdgeInsets.fromLTRB(20, 0, 20, 6),
+                child: Align(
+                  alignment: Alignment.centerLeft,
+                  child: Text('Kết quả cho "$_search" ở mọi trạng thái', style: AppText.footnote()),
+                ),
+              ),
             if (showSlips)
-              const Expanded(child: LabReturnSlipsList())
+              Expanded(child: LabReturnSlipsList(search: _search))
             else
             Expanded(
               child: AsyncBody<Paged<BorrowRequest>>(
@@ -792,7 +802,7 @@ class _ReturnScreenState extends ConsumerState<ReturnScreen> {
   Widget _line(BorrowItem item) {
     final details = [
       if (item.itemCode != null) 'Thiết bị ${item.itemCode}',
-      if (item.serialNumber != null) 'Serial ${item.serialNumber}',
+      if (item.serialNumber != null) 'Số sê-ri ${item.serialNumber}',
       if (item.isConsumable) 'Đã giao ${item.quantity} ${item.unit}',
       // Each unit goes back to the cabinet it came from; a damaged or lost one is not shelved.
       if (!item.isConsumable && item.cabinetCode != null)
@@ -1051,7 +1061,7 @@ class _IssueReplacementScreenState extends ConsumerState<IssueReplacementScreen>
               GroupedRow(
                 leading: const SettingsIcon(CupertinoIcons.cube_box_fill, AppColors.primary),
                 title: _unit == null ? 'Chọn thiết bị' : _unit!['itemCode'] as String,
-                subtitle: _unit?['serialNumber'] == null ? null : 'Serial ${_unit!['serialNumber']}',
+                subtitle: _unit?['serialNumber'] == null ? null : 'Số sê-ri ${_unit!['serialNumber']}',
                 onTap: () async {
                   final units = await pickUnits(context,
                       componentId: widget.line.componentId,
@@ -1159,7 +1169,7 @@ class _UnitLookupScreenState extends ConsumerState<UnitLookupScreen> {
                   Expanded(
                     child: CupertinoSearchTextField(
                       controller: _search,
-                      placeholder: 'Mã thiết bị hoặc số serial',
+                      placeholder: 'Mã thiết bị hoặc số sê-ri',
                       style: AppText.body(),
                       onSubmitted: (_) => _find(),
                       onSuffixTap: () => setState(() {
@@ -1219,7 +1229,7 @@ class _UnitLookupScreenState extends ConsumerState<UnitLookupScreen> {
               )
             else ...[
               const SizedBox(height: 60),
-              const EmptyView('Nhập mã thiết bị hoặc số serial để tra cứu', icon: CupertinoIcons.qrcode_viewfinder),
+              const EmptyView('Nhập mã thiết bị hoặc số sê-ri để tra cứu', icon: CupertinoIcons.qrcode_viewfinder),
             ],
           ],
         );
