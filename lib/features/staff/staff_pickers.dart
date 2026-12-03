@@ -268,7 +268,7 @@ class _UnitPickerState extends ConsumerState<_UnitPicker> {
 }
 
 /// Takes a handover photo (student card for Issue, items for Return) and uploads it to the request.
-/// Returns the created `HandoverPhotoResponse`, with the AI student-card check for Issue photos.
+/// Returns the created `HandoverPhotoResponse`, with what the AI read (card and components for Issue, components for Return).
 Future<HandoverPhoto?> takeHandoverPhoto(
   BuildContext context,
   WidgetRef ref, {
@@ -278,9 +278,10 @@ Future<HandoverPhoto?> takeHandoverPhoto(
   final file = await _pickPhoto(context);
   if (file == null || !context.mounted) return null;
   HandoverPhoto? photo;
-  final message = photoType == 'Issue'
-      ? 'Đang tải ảnh lên, AI đang kiểm tra thẻ sinh viên và linh kiện...'
-      : 'Đang tải ảnh lên...';
+  var message = 'Đang tải ảnh lên, AI đang kiểm tra linh kiện trả lại...';
+  if (photoType == 'Issue') {
+    message = 'Đang tải ảnh lên, AI đang kiểm tra thẻ sinh viên và linh kiện...';
+  }
   await _withProgress(context, message, () async {
     await runAction(context, () async {
       final form = FormData.fromMap({
@@ -410,7 +411,7 @@ class PhotoResultCard extends StatelessWidget {
             title: photo.photoType == 'Issue' ? 'Ảnh giao linh kiện' : 'Ảnh nhận trả',
             trailing: photo.aiResult == null ? null : StatusBadge(photo.aiResult!),
           ),
-          if (photo.aiDetail != null) _AiCheck(photo.aiDetail!, photo.aiResult),
+          if (photo.aiDetail != null) _AiCheck(photo.aiDetail!, photo.aiResult, showCard: photo.photoType == 'Issue'),
           if (onRetake != null) ...[
             const Divider(indent: 16, height: 0.5),
             CupertinoButton(
@@ -424,22 +425,27 @@ class PhotoResultCard extends StatelessWidget {
   }
 }
 
-/// What the AI read in a handover photo: the student card, then each component of the request with what it saw.
-/// Only a hint for the staff: it never blocks the hand-over.
+/// What the AI read in a handover photo: the student card (Issue photos only), then each component with what it saw.
+/// Only a hint for the staff: it never blocks the hand-over or the return.
 class _AiCheck extends StatelessWidget {
-  const _AiCheck(this.detail, this.aiResult);
+  const _AiCheck(this.detail, this.aiResult, {this.showCard = true});
 
   final Json detail;
   final String? aiResult;
 
+  /// Return photos are checked for components only, so they have no student-card line.
+  final bool showCard;
+
   @override
   Widget build(BuildContext context) {
     if (detail['aiAvailable'] != true) {
-      return const _AiLine(
+      var hint = 'Hãy tự đối chiếu linh kiện';
+      if (showCard) hint = 'Hãy tự đối chiếu thẻ và linh kiện';
+      return _AiLine(
         icon: CupertinoIcons.exclamationmark_triangle_fill,
         color: AppColors.warning,
         title: 'AI chưa đọc được ảnh',
-        subtitle: 'Hãy tự đối chiếu thẻ và linh kiện',
+        subtitle: hint,
       );
     }
 
@@ -465,14 +471,15 @@ class _AiCheck extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          _AiLine(
-            icon: cardOk ? CupertinoIcons.checkmark_circle_fill : CupertinoIcons.xmark_circle_fill,
-            color: cardOk ? AppColors.success : AppColors.danger,
-            title: 'Thẻ sinh viên',
-            subtitle: cardText,
-          ),
+          if (showCard)
+            _AiLine(
+              icon: cardOk ? CupertinoIcons.checkmark_circle_fill : CupertinoIcons.xmark_circle_fill,
+              color: cardOk ? AppColors.success : AppColors.danger,
+              title: 'Thẻ sinh viên',
+              subtitle: cardText,
+            ),
           if (components.isNotEmpty) ...[
-            const SizedBox(height: 10),
+            if (showCard) const SizedBox(height: 10),
             Text('Linh kiện AI thấy: $matched/${components.length} món khớp',
                 style: AppText.footnote(weight: FontWeight.w600)),
             const SizedBox(height: 4),

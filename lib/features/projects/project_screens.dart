@@ -204,8 +204,13 @@ class ProjectDetailScreen extends ConsumerWidget {
             }),
           );
         } else {
+          final deadline = ref.watch(borrowDeadlineProvider(p.id)).value;
+          var label = 'Mượn thêm linh kiện';
+          if (deadline != null && deadline['supplementaryRemainingCount'] != null) {
+            label = 'Mượn thêm linh kiện (còn ${deadline['supplementaryRemainingCount']} lượt)';
+          }
           menu.add(
-            MenuAction('Mượn thêm linh kiện', CupertinoIcons.cart_badge_plus, () async {
+            MenuAction(label, CupertinoIcons.cart_badge_plus, () async {
               await context.push('/projects/$id/borrow-more');
               _refresh(ref);
             }),
@@ -1294,6 +1299,7 @@ class _SupplementaryBorrowScreenState extends ConsumerState<SupplementaryBorrowS
             },
           );
       ref.invalidate(projectDetailProvider(widget.projectId));
+      ref.invalidate(borrowDeadlineProvider(widget.projectId));
       if (!mounted) return;
       showMessage(context, 'Đã gửi đơn mượn thêm, chờ giảng viên duyệt');
       context.pop();
@@ -1313,11 +1319,14 @@ class _SupplementaryBorrowScreenState extends ConsumerState<SupplementaryBorrowS
           child: Icon(icon, size: 24, color: onPressed == null ? null : color),
         );
 
+    final deadline = ref.watch(borrowDeadlineProvider(widget.projectId)).value;
+    final closed = deadline?['canSupplementaryBorrow'] == false;
+
     return Scaffold(
       appBar: AppBar(title: const Text('Mượn thêm')),
       bottomNavigationBar: BottomActions([
         FilledButton(
-          onPressed: _saving ? null : _submit,
+          onPressed: _saving || closed ? null : _submit,
           child: _saving ? const CupertinoActivityIndicator(color: Colors.white) : const Text('Gửi giảng viên'),
         ),
       ]),
@@ -1339,7 +1348,7 @@ class _SupplementaryBorrowScreenState extends ConsumerState<SupplementaryBorrowS
             maxLength: _reasonMax,
             decoration: const InputDecoration(hintText: 'Vì sao cần mượn thêm?'),
           ),
-          _BorrowDeadline(projectId: widget.projectId),
+          _BorrowDeadline(projectId: widget.projectId, supplementary: true),
           SectionCaption(
             'Linh kiện (${_components.length})',
             trailing: CupertinoButton(
@@ -1635,37 +1644,62 @@ final borrowDeadlineProvider = FutureProvider.autoDispose.family<Json, String>((
 });
 
 class _BorrowDeadline extends ConsumerWidget {
-  const _BorrowDeadline({required this.projectId});
+  const _BorrowDeadline({required this.projectId, this.supplementary = false});
 
   final String projectId;
+
+  /// Also shows how many supplementary requests are left (the "Mượn thêm" screen).
+  final bool supplementary;
 
   static const _soonDays = 14;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final d = ref.watch(borrowDeadlineProvider(projectId)).value;
-    final daysLeft = d?['daysLeft'] as int? ?? 0;
-    final canBorrow = d?['canBorrow'] != false;
+    final rows = <Widget>[
+      ValueRow(
+        d == null ? 'Hạn trả' : 'Hạn trả · ${d['semesterCode']}',
+        d == null ? '…' : formatDate(parseDate(d['dueDate'])),
+      ),
+    ];
+    if (d != null && d['borrowCloseDate'] != null) {
+      rows.add(ValueRow('Hạn gửi đơn mượn', formatDate(parseDate(d['borrowCloseDate']))));
+    }
+    if (supplementary && d != null && d['supplementaryMaxTimes'] != null) {
+      final remaining = d['supplementaryRemainingCount'] as int? ?? 0;
+      final max = d['supplementaryMaxTimes'] as int? ?? 0;
+      Color? color;
+      if (remaining == 0) color = AppColors.danger;
+      rows.add(ValueRow('Lượt mượn thêm còn lại', '$remaining/$max', color: color));
+    }
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        const SectionCaption('Hạn trả'),
-        GroupedSection(children: [
-          ValueRow(
-            d == null ? 'Cuối học kỳ' : 'Học kỳ ${d['semesterCode']}',
-            d == null ? '…' : formatDate(parseDate(d['dueDate'])),
-          ),
-        ]),
-        if (d != null)
-          SectionFooter(
-            !canBorrow
-                ? 'Đã hết thời gian mượn của học kỳ này.'
-                : daysLeft <= _soonDays
-                    ? 'Chỉ còn $daysLeft ngày là phải trả toàn bộ linh kiện.'
-                    : 'Nhóm giữ linh kiện đến ngày này. Không có gia hạn.',
-          ),
+        const SectionCaption('Thời hạn'),
+        GroupedSection(children: rows),
+        if (d != null) SectionFooter(_footer(d)),
       ],
     );
+  }
+
+  String _footer(Json d) {
+    final daysLeft = d['daysLeft'] as int? ?? 0;
+    final daysLeftToBorrow = d['daysLeftToBorrow'] as int? ?? daysLeft;
+    final cutoff = d['cutoffDaysBeforeDue'] as int? ?? 0;
+    if (daysLeft < 0) return 'Đã hết thời gian mượn của học kỳ ${d['semesterCode']}.';
+    if (d['canBorrow'] == false) {
+      if (daysLeftToBorrow < 0) {
+        return 'Đã qua hạn gửi đơn mượn (trước hạn trả $cutoff ngày), không gửi đơn mới được nữa.';
+      }
+      return 'Học kỳ ${d['semesterCode']} không còn hoạt động nên không mượn được.';
+    }
+    if (supplementary && d['canSupplementaryBorrow'] == false) {
+      return 'Nhóm đã dùng hết ${d['supplementaryMaxTimes']} lượt mượn thêm.';
+    }
+    if (daysLeftToBorrow <= _soonDays) {
+      return 'Còn $daysLeftToBorrow ngày để gửi đơn mượn. Nhóm giữ linh kiện đến hạn trả, không có gia hạn.';
+    }
+    return 'Nhóm giữ linh kiện đến hạn trả. Không có gia hạn.';
   }
 }
 
