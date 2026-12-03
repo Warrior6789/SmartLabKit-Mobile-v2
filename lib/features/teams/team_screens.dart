@@ -524,7 +524,10 @@ class _TeamAndProject extends ConsumerWidget {
                 : null,
             child: const Text('Tạo đề tài'),
           ),
-          if (!team.isReadyForProject) const SectionFooter('Đang chờ các bạn được mời phản hồi.'),
+          if (!team.isReadyForProject && invited > 0)
+            SectionFooter('Còn $invited lời mời chờ phản hồi. Hủy lời mời hoặc chờ các bạn trả lời rồi mới tạo đề tài.'),
+          if (!team.isReadyForProject && invited == 0)
+            const SectionFooter('Nhóm chưa đủ số thành viên tối thiểu để tạo đề tài.'),
         ] else
           GroupedSection(
             children: [
