@@ -209,6 +209,10 @@ class ProjectDetailScreen extends ConsumerWidget {
         bottom.add(
           FilledButton(
             onPressed: () async {
+              if (p.reportUrl == null || p.reportUrl!.trim().isEmpty) {
+                showMessage(context, 'Cần tải tệp báo cáo PDF trước khi nộp bài cuối.', error: true);
+                return;
+              }
               final ok = await confirmAction(
                 context,
                 'Gửi bài cuối cho giảng viên? Bạn không sửa được sản phẩm trong lúc chờ chấm.',

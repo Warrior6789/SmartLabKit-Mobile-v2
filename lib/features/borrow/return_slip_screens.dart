@@ -140,7 +140,7 @@ class _CreateReturnSlipScreenState extends ConsumerState<CreateReturnSlipScreen>
   }
 
   Future<void> _submit() async {
-    if (_selected.isEmpty) return showMessage(context, 'Chọn ít nhất 1 món', error: true);
+    if (_selected.isEmpty) return showMessage(context, 'Chọn ít nhất 1 linh kiện', error: true);
     final lines = <Json>[];
     for (final item in _items.where((i) => _selected.contains(i.id))) {
       final quantity = item.isConsumable ? int.tryParse(_quantity(item.id).text.trim()) : null;
