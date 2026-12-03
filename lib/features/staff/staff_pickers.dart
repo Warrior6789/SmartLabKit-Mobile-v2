@@ -269,17 +269,22 @@ class _UnitPickerState extends ConsumerState<_UnitPicker> {
 
 /// Takes a handover photo (student card for Issue, items for Return) and uploads it to the request.
 /// Returns the created `HandoverPhotoResponse`, with what the AI read (card and components for Issue, components for Return).
+/// [returnSlipId] makes the AI check only the lines of that return slip; [skipAi] is for a damaged unit's own photo.
 Future<HandoverPhoto?> takeHandoverPhoto(
   BuildContext context,
   WidgetRef ref, {
   required String requestId,
   required String photoType,
+  String? returnSlipId,
+  bool skipAi = false,
 }) async {
   final file = await _pickPhoto(context);
   if (file == null || !context.mounted) return null;
   HandoverPhoto? photo;
   var message = 'Đang tải ảnh lên, AI đang kiểm tra linh kiện trả lại...';
-  if (photoType == 'Issue') {
+  if (skipAi) {
+    message = 'Đang tải ảnh lên...';
+  } else if (photoType == 'Issue') {
     message = 'Đang tải ảnh lên, AI đang kiểm tra thẻ sinh viên và linh kiện...';
   }
   await _withProgress(context, message, () async {
@@ -287,6 +292,8 @@ Future<HandoverPhoto?> takeHandoverPhoto(
       final form = FormData.fromMap({
         'file': MultipartFile.fromBytes(await file.readAsBytes(), filename: file.name),
         'photoType': photoType,
+        'returnSlipId': ?returnSlipId,
+        if (skipAi) 'skipAi': 'true',
       });
       photo = HandoverPhoto(
         await ref.read(apiProvider).post('/api/borrow-requests/$requestId/photos', body: form) as Json,

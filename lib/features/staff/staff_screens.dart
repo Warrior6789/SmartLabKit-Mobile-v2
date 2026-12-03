@@ -626,6 +626,10 @@ class _ReturnScreenState extends ConsumerState<ReturnScreen> {
   String _suggestedFor = '';
   bool _saving = false;
 
+  /// True once the return is saved; until then, leaving the screen removes the photos taken here.
+  bool _done = false;
+  late final ApiClient _api;
+
   BorrowRequest get r => widget.request;
   List<BorrowItem> get _lines => r.items
       .where((i) => i.status == 'Issued' && (widget.planned == null || widget.planned!.containsKey(i.id)))
@@ -634,6 +638,7 @@ class _ReturnScreenState extends ConsumerState<ReturnScreen> {
   @override
   void initState() {
     super.initState();
+    _api = ref.read(apiProvider);
     final planned = widget.planned;
     if (planned == null) return;
     for (final item in _lines) {
@@ -688,9 +693,26 @@ class _ReturnScreenState extends ConsumerState<ReturnScreen> {
     });
   }
 
+  @override
+  void dispose() {
+    if (!_done) {
+      _dropPhoto(_photo);
+      _damagePhotos.values.forEach(_dropPhoto);
+    }
+    super.dispose();
+  }
+
+  /// Removes a photo that was not used, without asking or showing errors.
+  void _dropPhoto(HandoverPhoto? photo) {
+    if (photo == null) return;
+    _api.delete('/api/borrow-requests/${r.id}/photos/${photo.id}').catchError((_) => null);
+  }
+
   Future<void> _takePhoto() async {
-    final photo = await takeHandoverPhoto(context, ref, requestId: r.id, photoType: 'Return');
-    if (photo != null) setState(() => _photo = photo);
+    final photo = await takeHandoverPhoto(context, ref, requestId: r.id, photoType: 'Return', returnSlipId: widget.slipId);
+    if (photo == null || !mounted) return;
+    _dropPhoto(_photo);
+    setState(() => _photo = photo);
   }
 
   Future<void> _removePhoto() async {
@@ -700,8 +722,10 @@ class _ReturnScreenState extends ConsumerState<ReturnScreen> {
   }
 
   Future<void> _takeDamagePhoto(BorrowItem item) async {
-    final photo = await takeHandoverPhoto(context, ref, requestId: r.id, photoType: 'Return');
-    if (photo != null && mounted) setState(() => _damagePhotos[item.id] = photo);
+    final photo = await takeHandoverPhoto(context, ref, requestId: r.id, photoType: 'Return', skipAi: true);
+    if (photo == null || !mounted) return;
+    _dropPhoto(_damagePhotos[item.id]);
+    setState(() => _damagePhotos[item.id] = photo);
   }
 
   Future<void> _submit() async {
@@ -754,6 +778,12 @@ class _ReturnScreenState extends ConsumerState<ReturnScreen> {
         'lines': lines,
       });
     }, success: 'Đã ghi nhận trả linh kiện');
+    if (ok) {
+      _done = true;
+      for (final item in _lines) {
+        if (!item.isConsumable && _conditions[item.id] != 'Damaged') _dropPhoto(_damagePhotos[item.id]);
+      }
+    }
     if (!mounted) return;
     setState(() => _saving = false);
     if (ok) Navigator.pop(context);
