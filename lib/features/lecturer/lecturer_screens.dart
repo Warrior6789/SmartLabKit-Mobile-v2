@@ -415,7 +415,7 @@ final lecturerProjectFilterProvider =
 
 typedef LecturerProjectQuery = ({String filter, String? classId, String search});
 
-/// Projects for every view except Extensions. "To approve" only searches on the server, so its class
+/// Projects for every view. "To approve" only searches on the server, so its class
 /// filter is applied on the client by class code; the other views filter by class on the server.
 Future<Paged<Json>> _loadLecturerProjects(ApiClient api, LecturerProjectQuery q, int page) {
   switch (q.filter) {
@@ -436,7 +436,7 @@ final lecturerProjectsProvider = FutureProvider.autoDispose.family<Paged<Json>, 
   return _loadLecturerProjects(ref.watch(apiProvider), q, 1);
 });
 
-/// Lecturer "Projects" tab: what waits for a decision (proposals, extensions, final submissions) and every
+/// Lecturer "Projects" tab: what waits for a decision (proposals, final submissions) and every
 /// project of their classes, with search and a class filter. Also opened as a page filtered on one class.
 class LecturerProjectsScreen extends ConsumerStatefulWidget {
   const LecturerProjectsScreen({super.key, this.classId, this.classCode});

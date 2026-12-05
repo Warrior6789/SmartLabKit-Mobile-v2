@@ -7,7 +7,6 @@ void openReference(BuildContext context, String? refType, String? refId, {bool s
   switch (refType) {
     case 'BorrowRequest':
     case 'BorrowApproval':
-    case 'BorrowExtension':
       context.push(staff ? '/staff/borrow/$refId' : '/borrow/$refId');
       break;
     case 'Project':

@@ -278,25 +278,6 @@ class HandoverPhoto {
   DateTime get takenAt => parseDate(json['takenAt'])!;
 }
 
-class BorrowExtension {
-  BorrowExtension(this.json);
-
-  final Json json;
-
-  String get id => json['extensionId'] as String;
-  String get borrowRequestId => json['borrowRequestId'] as String;
-  String get requestCode => json['requestCode'] as String;
-  String get requesterName => json['requesterName'] as String;
-  String? get classCode => json['classCode'] as String?;
-  String? get projectTitle => json['projectTitle'] as String?;
-  DateTime get oldDueDate => parseDate(json['oldDueDate'])!;
-  DateTime get newDueDate => parseDate(json['newDueDate'])!;
-  String get reason => json['reason'] as String;
-  String get status => json['status'] as String;
-  String? get reviewComment => json['reviewComment'] as String?;
-  DateTime get createdAt => parseDate(json['createdAt'])!;
-}
-
 class BorrowRequest {
   BorrowRequest(this.json);
 
@@ -327,7 +308,6 @@ class BorrowRequest {
   List<BorrowItem> get items => parseList(json['items'], BorrowItem.new);
   List<HandoverPhoto> get photos => parseList(json['photos'], HandoverPhoto.new);
   List<BorrowApproval> get approvals => parseList(json['approvals'], BorrowApproval.new);
-  List<BorrowExtension> get extensions => parseList(json['extensions'], BorrowExtension.new);
 
   /// Status shown to users: an active loan past its due date reads as Overdue, and the waiting ones say who they wait for.
   String get displayStatus {

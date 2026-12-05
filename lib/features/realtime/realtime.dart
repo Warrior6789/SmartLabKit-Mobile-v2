@@ -253,7 +253,6 @@ class RealtimeService with WidgetsBindingObserver {
 
     switch (payload['entity']?.toString()) {
       case 'BorrowRequest':
-      case 'BorrowExtension':
         _invalidateBorrows();
         break;
       case 'Team':

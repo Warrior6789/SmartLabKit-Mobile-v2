@@ -358,7 +358,7 @@ class BorrowDetailScreen extends ConsumerWidget {
                   child: Text(purpose, style: AppText.body()),
                 ),
               ],
-              if (r.approvals.isNotEmpty || r.extensions.isNotEmpty) ...[
+              if (r.approvals.isNotEmpty) ...[
                 const SectionCaption('Lịch sử'),
                 GroupedSection(
                   children: [
@@ -367,12 +367,6 @@ class BorrowDetailScreen extends ConsumerWidget {
                         title: a.approverName,
                         subtitle: [if (a.decidedAt != null) formatDateTime(a.decidedAt), ?a.comment].join(' · '),
                         trailing: StatusBadge(a.status),
-                      ),
-                    for (final e in r.extensions)
-                      GroupedRow(
-                        title: 'Gia hạn đến ${formatDate(e.newDueDate)}',
-                        subtitle: [e.reason, ?e.reviewComment].join(' · '),
-                        trailing: StatusBadge(e.status),
                       ),
                   ],
                 ),
