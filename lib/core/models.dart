@@ -145,19 +145,6 @@ class SelfSuppliedItem {
   String? get note => json['note'] as String?;
 }
 
-class BorrowApproval {
-  BorrowApproval(this.json);
-
-  final Json json;
-
-  int get stepNo => json['stepNo'] as int;
-  String get approverRole => json['approverRole'] as String;
-  String get approverName => json['approverName'] as String;
-  String get status => json['status'] as String;
-  String? get comment => json['comment'] as String?;
-  DateTime? get decidedAt => parseDate(json['decidedAt']);
-}
-
 /// Pending waits for the lecturer, Approved for the lab to check the goods.
 String _borrowStatusLabelKey(String status) => switch (status) {
       'Pending' => 'Awaiting lecturer',
@@ -307,7 +294,9 @@ class BorrowRequest {
   String? get rejectReason => json['rejectReason'] as String?;
   List<BorrowItem> get items => parseList(json['items'], BorrowItem.new);
   List<HandoverPhoto> get photos => parseList(json['photos'], HandoverPhoto.new);
-  List<BorrowApproval> get approvals => parseList(json['approvals'], BorrowApproval.new);
+  String? get reviewedByName => json['reviewedByName'] as String?;
+  DateTime? get reviewedAt => parseDate(json['reviewedAt']);
+  String? get reviewComment => json['reviewComment'] as String?;
 
   /// Status shown to users: an active loan past its due date reads as Overdue, and the waiting ones say who they wait for.
   String get displayStatus {

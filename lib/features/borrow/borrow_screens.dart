@@ -358,16 +358,15 @@ class BorrowDetailScreen extends ConsumerWidget {
                   child: Text(purpose, style: AppText.body()),
                 ),
               ],
-              if (r.approvals.isNotEmpty) ...[
+              if (r.reviewedAt != null) ...[
                 const SectionCaption('Lịch sử'),
                 GroupedSection(
                   children: [
-                    for (final a in r.approvals)
-                      GroupedRow(
-                        title: a.approverName,
-                        subtitle: [if (a.decidedAt != null) formatDateTime(a.decidedAt), ?a.comment].join(' · '),
-                        trailing: StatusBadge(a.status),
-                      ),
+                    GroupedRow(
+                      title: r.reviewedByName ?? '—',
+                      subtitle: [formatDateTime(r.reviewedAt), ?r.reviewComment].join(' · '),
+                      trailing: StatusBadge(r.status == 'Rejected' ? 'Rejected' : 'Approved'),
+                    ),
                   ],
                 ),
               ],
