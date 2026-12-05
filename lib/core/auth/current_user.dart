@@ -85,7 +85,6 @@ class Permissions {
   static const componentManage = 'COMPONENT_MANAGE';
   static const tutorialManage = 'TUTORIAL_MANAGE';
   static const borrowCreate = 'BORROW_CREATE';
-  static const borrowApprove = 'BORROW_APPROVE';
   static const borrowIssue = 'BORROW_ISSUE';
   static const issueResolve = 'ISSUE_RESOLVE';
   static const reportView = 'REPORT_VIEW';

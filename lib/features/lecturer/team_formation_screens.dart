@@ -240,12 +240,6 @@ class _AutoAssignPreviewScreenState extends ConsumerState<AutoAssignPreviewScree
   String _names(Object? students) => _list(students).map((s) => s['fullName']).join(', ');
 
   Future<void> _apply(Json p) async {
-    final exceed = p['requiresExceedMax'] == true;
-    if (exceed &&
-        !await confirmAction(context, 'Một số nhóm sẽ vượt số người tối đa. Vẫn áp dụng?', confirm: 'Áp dụng')) {
-      return;
-    }
-    if (!mounted) return;
     setState(() => _saving = true);
     final ok = await runAction(context, () async {
       await ref.read(apiProvider).post('/api/classes/${widget.classId}/team-formation/assignments', body: {
@@ -267,7 +261,7 @@ class _AutoAssignPreviewScreenState extends ConsumerState<AutoAssignPreviewScree
         'merges': [
           for (final m in _list(p['merges'])) {'sourceTeamId': m['sourceTeamId'], 'targetTeamId': m['targetTeamId']},
         ],
-        'allowExceedMax': exceed,
+        'allowExceedMax': false,
       });
     }, success: 'Đã chia nhóm, sinh viên được báo');
     if (!mounted) return;
